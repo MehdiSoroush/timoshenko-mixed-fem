@@ -52,6 +52,10 @@ The general numeric criterion remains unchanged. The two mixed eigenfrequency co
 
 No solver formulas or reviewed result files were changed in response to the strict repeat failure. The [subsequent complete regeneration](https://github.com/MehdiSoroush/timoshenko-mixed-fem/actions/runs/47792938732) passed 120 tests and reproduced all 21 tracked files byte-for-byte, with no numerical, structural or graphical review flags.
 
+## Synchronized technical report
+
+The December 2026 report was typeset from the tracked Markdown, ten qualified result figures and the reference configuration schematic using Pandoc and XeLaTeX. The report's build inputs are pinned to commit `66b0fc6a1234d1ef2d13eb71be7ee993ee10131a`, tree `522fbb5b65826c4ebc7cef9d3fb1211318c7225b`. The [final report build](https://github.com/MehdiSoroush/timoshenko-mixed-fem/actions/runs/47794711780) verified the benchmark text and complete image bounds on all 13 pages. The output was archived as artifact 16049005723 and visually inspected before integration. The PDF has SHA-256 `fa8fc6e71d32d1c1a18ffdee091afcc674e9625c7e38b9f6255520624f5b33f5` and Git blob `d97d4c3f1f4832ebd7d869cb29acae3e906bd1e9`. It is synchronized with the December 2026 Markdown and qualified numerical results. The build script and layout files are tracked; the isolated staging workflow is excluded from the integration branch.
+
 ## Scientific limitations
 
 Verification covers the documented linear-elastic static benchmarks, selected first-mode frequency comparisons and short-time transient cases. Independent external Abaqus verification, full historical MATLAB reproduction, broadband dynamic convergence and dynamic physical shear recovery including rotary inertia remain outside the established verification scope. The historical static-deflection figure discrepancy remains unresolved.
