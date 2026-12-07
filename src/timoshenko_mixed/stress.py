@@ -1,8 +1,7 @@
 """Beam stress recovery with explicit section and through-thickness conventions.
 
 The archived expression uses h/(4I) times the midpoint moment for sigma_11,
-whereas the full outer-
-fibre bending stress has magnitude h/(2I) times the midpoint moment.
+whereas the outer-fibre bending stress has magnitude h/(2I) times the midpoint moment.
 
 Three shear measures are provided: section-average V/A, peak
 rectangular-section shear 3V/(2A), and the source's effective G*gamma=V/(ks A).
@@ -10,7 +9,7 @@ rectangular-section shear 3V/(2A), and the source's effective G*gamma=V/(ks A).
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
-from .model import Beam
+from .model import Beam, _validate_coordinates
 
 
 @dataclass
@@ -32,11 +31,9 @@ def recover_element_stress(nodes:np.ndarray,moments:np.ndarray,beam:Beam|None=No
     (including time) are preserved.  Sign follows the original moment DOF.
     """
     b=beam or Beam()
-    nodes=np.asarray(nodes,dtype=float)
+    nodes=_validate_coordinates(nodes)
     moments=np.asarray(moments,dtype=float)
-    if nodes.ndim!=1 or len(nodes)<2 or np.any(np.diff(nodes)<=0):
-        raise ValueError("nodes must be strictly increasing 1D coordinates")
-    if moments.shape[-1]!=len(nodes) or not np.isfinite(moments).all():
+    if moments.ndim == 0 or moments.shape[-1]!=len(nodes) or not np.isfinite(moments).all():
         raise ValueError("moment array must have a finite value at each node")
     mm=.5*(moments[...,1:]+moments[...,:-1])
     shear=np.diff(moments,axis=-1)/np.diff(nodes)
