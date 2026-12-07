@@ -1,0 +1,82 @@
+name: Reproduce all beam results
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'examples/**'
+      - 'tests/**'
+      - 'results/**'
+      - 'pyproject.toml'
+      - '.github/workflows/reproduce-results.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      PYTHONHASHSEED: '0'
+      BASE_COMMIT: bbeef0b835c843439e96cf793bc2e2273b5a74c4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies and record environment
+        run: |
+          python -m pip install -e ".[dev]"
+          mkdir -p reproducibility
+          git rev-parse HEAD > reproducibility/commit.txt
+          git rev-parse HEAD^{tree} > reproducibility/tree.txt
+          python --version > reproducibility/python.txt
+          python -m pip freeze > reproducibility/requirements.txt
+          python -m pytest -q
+      - name: Prepare pinned baseline and tracked reference
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/beam-baseline" "$RUNNER_TEMP/beam-reference" "$RUNNER_TEMP/beam-tracked"
+          git archive "$BASE_COMMIT" | tar -x -C "$RUNNER_TEMP/beam-baseline"
+          cp -a "$RUNNER_TEMP/beam-baseline/results/." "$RUNNER_TEMP/beam-reference/"
+          git archive HEAD results | tar -x -C "$RUNNER_TEMP/beam-tracked"
+          rm -rf "$RUNNER_TEMP/beam-baseline/results" "$GITHUB_WORKSPACE/results"
+      - name: Regenerate baseline and integrated results
+        shell: bash
+        run: |
+          set -euo pipefail
+          for root in "$RUNNER_TEMP/beam-baseline" "$GITHUB_WORKSPACE"; do
+            (
+              cd "$root"
+              export PYTHONPATH="$root/src"
+              python -c 'import pathlib,timoshenko_mixed; assert pathlib.Path(timoshenko_mixed.__file__).resolve().is_relative_to(pathlib.Path.cwd()/"src"); print(timoshenko_mixed.__file__)'
+              for script in reproduce_original_static verify_simply_supported reproduce_dynamic_cases verify_free_vibration validate_independent_reference recover_stresses audit_historical_static; do
+                echo "Running $root/examples/$script.py"
+                python "examples/$script.py"
+              done
+            )
+          done
+      - name: Compare original, control and integrated inventories
+        run: |
+          set -euo pipefail
+          python examples/compare_generated_results.py --reference "$RUNNER_TEMP/beam-reference" --candidate "$RUNNER_TEMP/beam-baseline/results" --report reproducibility/published-vs-control.json
+          python examples/compare_generated_results.py --reference "$RUNNER_TEMP/beam-baseline/results" --candidate results --allow-extensions --report reproducibility/control-vs-integrated.json
+      - name: Upload tracked and regenerated numerical evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: beam-reproducibility-${{ github.run_id }}
+          path: |
+            results/
+            reproducibility/
+            ${{ runner.temp }}/beam-reference/
+            ${{ runner.temp }}/beam-baseline/results/
+            ${{ runner.temp }}/beam-tracked/
+          if-no-files-found: error
+          retention-days: 30

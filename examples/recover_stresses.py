@@ -32,9 +32,10 @@ with open(OUT/'data'/'verified_static_stress.csv','w',newline='') as f:
 dyn=solve_dynamic(21,beam=b,dt=.001,t_end=.2,load_case='constant',integrator='newmark-average')
 ds=recover_element_stress(dyn.nodes,dyn.bending_moment,b)
 with open(OUT/'data'/'dynamic_stress_summary.csv','w',newline='') as f:
- w=csv.writer(f);w.writerow(['time_s','peak_abs_outer_normal_Pa','peak_abs_section_average_shear_Pa','peak_abs_rectangular_shear_Pa'])
+ w=csv.writer(f);w.writerow(['time_s','peak_abs_outer_normal_Pa','peak_abs_section_average_shear_Pa','peak_abs_rectangular_shear_Pa','shear_recovery_definition'])
  for t,sig,tavg,tp in zip(dyn.times,ds.sigma_outer,ds.tau_section_average,ds.tau_rectangular_max):
-  w.writerow([t,max(abs(sig)),max(abs(tavg)),max(abs(tp))])
+  w.writerow([t,max(abs(sig)),max(abs(tavg)),max(abs(tp)),
+              'moment-gradient recovery; rotary-inertia contribution not independently verified'])
 print('Static sampled maximum |outer-fiber sigma| = %.3f MPa'%(max(abs(e.sigma_outer))/1e6))
 print('Static sampled maximum |quarter-thickness sigma|      = %.3f MPa'%(max(abs(e.sigma_source_2017))/1e6))
 print('Static sampled maximum |section avg tau|  = %.3f MPa'%(max(abs(e.tau_section_average))/1e6))
