@@ -1,8 +1,9 @@
 """Bending and shear stress recovery with explicitly defined evaluation conventions.
 
 Signed stress values follow the mixed nodal moment convention.  The outer
-fiber normal stress is M*h/(2*I).  Original source h/(4*I) underestimates
-that outer-fiber value by 50%.  Shear has several distinct conventions.
+fiber normal stress is M*h/(2*I). The archived h/(4*I) expression corresponds
+to the quarter-thickness stress. All reported extrema are sampled at element
+midpoints; dynamic extrema are additionally sampled at the recorded times.
 """
 from pathlib import Path
 import csv
@@ -34,7 +35,7 @@ with open(OUT/'data'/'dynamic_stress_summary.csv','w',newline='') as f:
  w=csv.writer(f);w.writerow(['time_s','peak_abs_outer_normal_Pa','peak_abs_section_average_shear_Pa','peak_abs_rectangular_shear_Pa'])
  for t,sig,tavg,tp in zip(dyn.times,ds.sigma_outer,ds.tau_section_average,ds.tau_rectangular_max):
   w.writerow([t,max(abs(sig)),max(abs(tavg)),max(abs(tp))])
-print('Static maximum |outer-fiber sigma| = %.3f MPa'%(max(abs(e.sigma_outer))/1e6))
-print('Static maximum |source sigma|      = %.3f MPa'%(max(abs(e.sigma_source_2017))/1e6))
-print('Static maximum |section avg tau|  = %.3f MPa'%(max(abs(e.tau_section_average))/1e6))
-print('Dynamic peak |outer sigma|        = %.3f MPa'%(np.max(abs(ds.sigma_outer))/1e6))
+print('Static sampled maximum |outer-fiber sigma| = %.3f MPa'%(max(abs(e.sigma_outer))/1e6))
+print('Static sampled maximum |quarter-thickness sigma|      = %.3f MPa'%(max(abs(e.sigma_source_2017))/1e6))
+print('Static sampled maximum |section avg tau|  = %.3f MPa'%(max(abs(e.tau_section_average))/1e6))
+print('Dynamic sampled peak |outer sigma|        = %.3f MPa'%(np.max(abs(ds.sigma_outer))/1e6))
