@@ -1,7 +1,7 @@
 """Compare the archived stiffness-matrix sign with the verified coefficient.
 
-This deliberately demonstrates why the printed '-a' variant cannot be used
-as a convergent physical solver. Neither line is a recovered runnable source.
+The printed '-a' and corrected '+a' coefficients are compared over the
+specified mesh sequence against an independent displacement–rotation model.
 """
 from pathlib import Path
 import csv
@@ -37,7 +37,7 @@ for n in (5,9,15,25,35,55,81,101):
 with open(ROOT/'data'/'static_matrix_sign_audit.csv','w',newline='') as f:
  w=csv.writer(f);w.writerow(['n_nodes','literal_printed_minus_a_midspan_m','corrected_plus_a_midspan_m','independent_reference_midspan_m']);w.writerows(records)
 fig,ax=plt.subplots(figsize=(8,4.9))
-for j,l,sty in [(1,'Literal printed -a (non-convergent)','o--'),(2,'Corrected +a (mixed)','s-'),(3,'Independent physical FEM','^-')]:
+for j,l,sty in [(1,'Printed -a (mesh-dependent)','o--'),(2,'Corrected +a (mixed)','s-'),(3,'Independent physical FEM','^-')]:
  ax.plot([v[0] for v in records],[v[j]*1000 for v in records],sty,label=l)
 ax.set(xlabel='Number of nodes',ylabel='Signed midpoint displacement (mm)',title='2017 source inconsistency: printed static matrix term')
 ax.grid(alpha=.3);ax.legend(fontsize=9);fig.tight_layout();fig.savefig(ROOT/'figures'/'static_matrix_sign_audit.png',dpi=180);plt.close(fig)

@@ -21,7 +21,9 @@ import numpy as np
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import splu
 
-from .model import Beam, _assemble_loads, assemble_stiffness
+from .model import (Beam, _assemble_loads, assemble_stiffness,
+                    _validate_element_length, _validate_node_count,
+                    _validate_load_intensities)
 
 DynamicLoad = Literal["constant", "sine", "source-ramp", "unit-triangle"]
 Boundary = Literal["fixed-pinned", "pinned-pinned"]
@@ -57,10 +59,9 @@ def element_mass(beam: Beam, element_length: float) -> np.ndarray:
 
     The mass coefficient g is rho/(k_s*G*E*A), precisely as printed. It has
     a very different magnitude from c=rho*A, so nonsymmetric scaling and
-    conditioning should be monitored carefully. Do not symmetrize this matrix.
+    conditioning differs from that of the conventional displacement–rotation model. The nonsymmetric matrix is retained.
     """
-    if element_length <= 0:
-        raise ValueError("element_length must be positive")
+    _validate_element_length(element_length)
     c = beam.density * beam.area
     d = beam.density / beam.young_modulus
     g = beam.density / (beam.kGA * beam.young_modulus)
@@ -73,8 +74,7 @@ def element_mass(beam: Beam, element_length: float) -> np.ndarray:
 
 
 def assemble_mass(beam: Beam, n_nodes: int):
-    if n_nodes < 3:
-        raise ValueError("Use at least three nodes")
+    _validate_node_count(n_nodes)
     nodes = np.linspace(0, beam.length, n_nodes)
     M = lil_matrix((2*n_nodes, 2*n_nodes), dtype=float)
     for e in range(n_nodes-1):
@@ -94,8 +94,10 @@ def load_multiplier(t: float, case: DynamicLoad, duration: float = 1.0) -> float
     `unit-triangle` is a distinct, unit-height comparison profile. The source's
     integer-floor discretization is approximated by continuous piecewise time.
     """
-    if duration <= 0:
-        raise ValueError("duration must be positive")
+    if not np.isfinite(duration) or duration <= 0:
+        raise ValueError("duration must be finite and positive")
+    if not np.isfinite(t):
+        raise ValueError("Time must be finite")
     if case not in ("constant", "sine", "source-ramp", "unit-triangle"):
         raise ValueError(f"Unsupported dynamic load case: {case}")
     if t < 0 or t > duration:
@@ -151,10 +153,14 @@ def solve_dynamic(
     Constraints are imposed by free-DOF elimination rather than row stamping.
     """
     b = beam if beam is not None else Beam()
+    _validate_load_intensities(distributed_intensity, point_force)
     if not np.isfinite(t_end) or not np.isfinite(dt) or t_end <= 0 or dt <= 0:
         raise ValueError("t_end and dt must be finite and positive")
-    n_steps = int(round(t_end/dt))
-    if n_steps < 2 or not np.isclose(n_steps*dt, t_end, rtol=1e-10, atol=1e-12):
+    ratio = t_end/dt
+    if not np.isfinite(ratio):
+        raise ValueError("t_end/dt must be a finite integer >= 2")
+    n_steps = int(round(ratio))
+    if n_steps < 2 or not np.isclose(ratio, n_steps, rtol=1e-10, atol=1e-12):
         raise ValueError("t_end/dt must be an integer >= 2")
     if duration <= 0 or not np.isfinite(duration):
         raise ValueError("duration must be finite and positive")
@@ -216,7 +222,7 @@ def solve_dynamic(
             res = np.linalg.norm(A@u[j+1]-rhs, ord=np.inf)
             max_res = max(max_res, float(res))
     else:
-        # NEW: Standard Newmark average acceleration (beta=1/4, gamma=1/2)
+        # Standard Newmark average acceleration (beta=1/4, gamma=1/2)
         # used as an independent time-integration comparison. For an
         # undamped stable semidiscrete system it is second-order accurate
         # and avoids the original algorithm's artificial modal damping.
@@ -239,6 +245,8 @@ def solve_dynamic(
             velocity[j+1] = v_predict + gamma_nm*dt*a_next
             max_res = max(max_res, float(np.linalg.norm(Mf@a_next + Kf@u[j+1] - forces[j+1], ord=np.inf)))
         startup_residual = float(np.linalg.norm(Mf@acceleration[0] + Kf@u[0] - forces[0], ord=np.inf))
+    if not np.isfinite(u).all() or not np.isfinite(startup_residual) or not np.isfinite(max_res):
+        raise FloatingPointError("Dynamic solution or residual contains non-finite values")
     full = np.zeros((n_steps+1, 2*n_nodes))
     full[:, free] = u
     return DynamicSolution(

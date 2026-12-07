@@ -5,9 +5,9 @@
 - Standardized academic authorship and provenance throughout the research documentation.
 - Consolidated verification descriptions and removed development-stage narration; numerical algorithms and datasets were not changed.
 
-## 0.4.0 — November 2026 (English documentation and publication audit)
+## 0.4.0 — November 2026 (Technical documentation and reproducibility)
 
-- Added a complete English technical report (Markdown and PDF), with mathematical methods, verification tables and figures, and provenance.
+- Added a technical research report (Markdown and PDF), with mathematical methods, verification tables and figures, and provenance.
 - Standardized public-facing descriptions of the 2017 coursework and November 2026 Python reconstruction.
 - Added CITATION.cff, MIT license, and reproducibility documentation.
 - Re-ran all 30 numerical tests; no numerical solver changes in this release.
@@ -24,7 +24,7 @@
 - Added stress recovery with clearly differentiated outer-fiber, historical,
   section-average, maximum rectangular, and effective Timoshenko definitions.
 - Audited the contradictory printed static `-a` and dynamic `+a` coefficients.
-- Expanded source transparency, mathematical formulation, and numerical verification documentation; archival 2017 coursework PDF remains excluded.
+- Expanded source transparency, mathematical formulation, and numerical verification documentation.
 - Expanded automated numerical tests from 22 to 30.
 
 ## 0.2.0 — November 2026 (Dynamic implementation)

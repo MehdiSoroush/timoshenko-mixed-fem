@@ -16,9 +16,32 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Literal
+from numbers import Integral
 import numpy as np
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import spsolve
+
+
+def _validate_node_count(n_nodes: int) -> None:
+    if isinstance(n_nodes, (bool, np.bool_)) or not isinstance(n_nodes, Integral) or n_nodes < 3:
+        raise ValueError("n_nodes must be an integer >= 3")
+
+
+def _validate_element_length(length: float) -> None:
+    if not np.isfinite(length) or length <= 0:
+        raise ValueError("Element length must be finite and positive")
+
+
+def _validate_load_intensities(q: float, point_force: float) -> None:
+    if not np.isfinite(q) or not np.isfinite(point_force):
+        raise ValueError("Load intensities must be finite")
+
+
+def _validate_coordinates(nodes: np.ndarray) -> np.ndarray:
+    x = np.asarray(nodes, dtype=float)
+    if x.ndim != 1 or x.size < 2 or not np.isfinite(x).all() or np.any(np.diff(x) <= 0):
+        raise ValueError("nodes must be finite, strictly increasing 1D coordinates")
+    return x
 
 
 @dataclass(frozen=True)
@@ -32,11 +55,11 @@ class Beam:
     shear_correction: float = 5.0 / 6.0
 
     def __post_init__(self) -> None:
-        if any(x <= 0 for x in (
+        if any(not np.isfinite(x) or x <= 0 for x in (
             self.length, self.width, self.height, self.young_modulus,
             self.density, self.shear_correction
         )):
-            raise ValueError("Beam lengths and physical parameters must be positive")
+            raise ValueError("Beam lengths and physical parameters must be finite and positive")
         if not (-1.0 < self.poisson_ratio < 0.5):
             raise ValueError("Poisson ratio must lie between -1 and 0.5")
 
@@ -81,8 +104,7 @@ def element_stiffness(beam: Beam, element_length: float) -> np.ndarray:
     Bottom-right `+a` is a correction of the printed static `-a` inconsistency
     supported by the historical dynamic listing and independent verification.
     """
-    if element_length <= 0:
-        raise ValueError("element_length must be positive")
+    _validate_element_length(element_length)
     a = element_length**2 / (3.0 * beam.EI) + 1.0 / beam.kGA
     b = element_length**2 / (6.0 * beam.EI) - 1.0 / beam.kGA
     return np.array([
@@ -95,8 +117,7 @@ def element_stiffness(beam: Beam, element_length: float) -> np.ndarray:
 
 def assemble_stiffness(beam: Beam, n_nodes: int):
     """Assemble a sparse, global static mixed matrix."""
-    if n_nodes < 3:
-        raise ValueError("Use at least 3 nodes")
+    _validate_node_count(n_nodes)
     nodes = np.linspace(0, beam.length, n_nodes)
     K = lil_matrix((2 * n_nodes, 2 * n_nodes), dtype=float)
     for e in range(n_nodes - 1):
@@ -115,6 +136,8 @@ def _assemble_loads(nodes: np.ndarray, q: float, q_end: float,
     A partial element is integrated exactly for constant q. This is more
     general than the report's half-beam loop, and works for even node counts.
     """
+    nodes = _validate_coordinates(nodes)
+    _validate_load_intensities(q, point_force)
     n = len(nodes)
     L = float(nodes[-1])
     if not 0 <= q_end <= L:
@@ -180,6 +203,8 @@ def solve_static(
     d = np.zeros(2 * n_nodes, dtype=float)
     d[free] = spsolve(K[free, :][:, free], f[free])
     residual = K @ d - f
+    if not np.isfinite(d).all() or not np.isfinite(residual).all():
+        raise FloatingPointError("Static solution or residual contains non-finite values")
     return StaticSolution(
         nodes=nodes, deflection=d[::2], bending_moment=d[1::2],
         free_residual_l2=float(np.linalg.norm(residual[free])),

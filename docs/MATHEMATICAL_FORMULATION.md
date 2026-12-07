@@ -1,8 +1,6 @@
 # Mathematical formulation and reproducibility guide
 
-This English description accompanies a **2026 Python reconstruction** of a
-**2017 Timoshenko-beam mixed FEM graduate course project**. The archival 2017 source document is not distributed. Source-specific uncertainties are documented in
-`SOURCE_AUDIT.md` and `INDEPENDENT_VERIFICATION.md`.
+The formulation originates in a 2017 mixed finite element study of Timoshenko beams. The 2026 Python implementation and its verification are documented in `SOURCE_AUDIT.md` and `INDEPENDENT_VERIFICATION.md`.
 
 ## Beam model and variables
 
@@ -42,8 +40,7 @@ Ke = 1/le * [[ 0,  1,    0, -1],
 
 This mixed local matrix is nonsymmetric. The 2017 *static* printed listing
 shows `-a` in the last position; the 2017 *dynamic* listing has `+a`. The code
-uses the physically convergent **corrected `+a`** and independently verifies it.
-The printed `-a` variant fails the mesh-convergence analysis and differs from the implemented stiffness coefficient.
+uses the corrected `+a` coefficient, supported by the specified static mesh-refinement and independently assembled FE comparisons. The printed `-a` variant exhibits strong mesh dependence over the investigated sequence.
 
 The distributed transverse loading is assembled by exact integration of
 linear shape functions over the loaded portions of elements. The point load
@@ -117,8 +114,7 @@ positive `omega²`. See `analytical.py` and the independent tests.
 
 ## Stress recovery and interpretation
 
-At an element midpoint, approximate `M_mid=(M_i+M_j)/2` and the source-signed
-shear `V=(M_j-M_i)/le`. Linear bending gives `sigma_x=M_mid*z/I` in the
+At an element midpoint, the recovered moment is `M_mid=(M_i+M_j)/2`. For static equilibrium the source-signed shear is approximated by `V=(M_j-M_i)/le`. In dynamic postprocessing the same gradient is retained as a recovery measure; it is not independently verified as the full physical shear force including rotary inertia. Linear bending gives `sigma_x=M_mid*z/I` in the
 source's sign convention; the sign must be inverted to compare with a physical
 moment definition `EI*phi'` depending on face orientation.
 
@@ -136,7 +132,6 @@ an equivalent beam energy, the energy-equivalent Timoshenko shear measure differ
 All computed examples use small-strain *linear elasticity*. A predicted peak
 stress exceeding the yield stress of a particular grade would invalidate a
 purely linear-elastic interpretation, but the historical source does not name
-a tested steel grade or its yield strength. No experimental strength claims
-are made. The original Abaqus results and source MATLAB runtime are not
+a tested steel grade or its yield strength. The recovered stresses do not establish strength or serviceability limits. The original Abaqus results and source MATLAB runtime are not
 available for definitive historical reproduction; independent analytical and
 physical finite-element validations are used instead.

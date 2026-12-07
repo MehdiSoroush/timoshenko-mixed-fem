@@ -8,7 +8,7 @@ lang: en
 
 # Abstract
 
-This technical report presents a reproducible mixed finite element (FEM) implementation for the static and transient analysis of Timoshenko beams. The starting point was a graduate computational-mechanics project completed in **2017**, based on transverse deflection and bending moment as independent field variables. In **2026**, the computational model was reconstructed in Python, subjected to a numerical-source audit, and supplemented with benchmark and independently formulated reference solutions. The study addresses a 2 m fixed–pinned beam with a 3000 N midpoint concentrated load and a 4800 N/m distributed load over its left half, with three temporal distributed-loading profiles. The reconstructed solver contains the source-derived, non-symmetric mixed stiffness and mass matrices, consistent force assembly, two transient integration schemes, and stress recovery. A separate displacement–rotation Timoshenko finite element solver was implemented as an independent comparator. In a static fixed–pinned benchmark with 129 nodes, the mixed and independent models predict midpoint deflections of **9.561999 mm** and **9.560391 mm**, respectively (a **0.0168%** difference). For a simply supported beam, the continuum first bending frequency is **24.7214 Hz** and the 41-node mixed-FEM frequency is **24.7341 Hz**. The verification also identifies a sign inconsistency in the historical printed stiffness matrix and an unresolved discrepancy in an archived static-deflection figure. Results are explicitly distinguished from recovered historical Abaqus outputs or experimental measurements.
+This technical report presents a reproducible mixed finite element (FEM) implementation for the static and transient analysis of Timoshenko beams. The starting point was a graduate computational-mechanics project completed in **2017**, based on transverse deflection and bending moment as independent field variables. In **2026**, the computational model was reconstructed in Python and assessed against analytical benchmarks and an independently formulated numerical reference. The study addresses a 2 m fixed–pinned beam with a 3000 N midpoint concentrated load and a 4800 N/m distributed load over its left half, with three temporal distributed-loading profiles. The reconstructed solver contains the source-derived, non-symmetric mixed stiffness and mass matrices, consistent force assembly, two transient integration schemes, and stress recovery. A separate displacement–rotation Timoshenko finite element solver was implemented as an independent comparator. In a static fixed–pinned benchmark with 129 nodes, the mixed and independent models predict midpoint deflections of **9.561999 mm** and **9.560391 mm**, respectively (a **0.0168%** difference). For a simply supported beam, the continuum first bending frequency is **24.7214 Hz** and the 41-node mixed-FEM frequency is **24.7341 Hz**. The verification also identifies a sign inconsistency in the historical printed stiffness matrix and an unresolved discrepancy in an archived static-deflection figure. Results are explicitly distinguished from recovered historical Abaqus outputs or experimental measurements.
 
 **Keywords:** Timoshenko beam; mixed finite elements; transient dynamics; Python; numerical verification; structural mechanics; scientific programming.
 
@@ -16,7 +16,7 @@ This technical report presents a reproducible mixed finite element (FEM) impleme
 
 Finite element analysis of beams can be developed in displacement-based or mixed form. A mixed method can use the transverse displacement and bending moment as primary unknowns, allowing direct moment recovery and a different numerical structure from the conventional displacement–rotation approximation [1, 2]. The present work implements this class of model and tests its predictions using analytical benchmarks and an independently constructed numerical reference.
 
-This report concerns a **computational research and software portfolio**, not a laboratory study. The 2017 work established the engineering problem, mixed-formulation approach, MATLAB solution procedure, and historical plots. The 2026 work adds clean Python software, corrected and explicitly documented matrix conventions, modern numerical solvers, automated tests, a conventional Timoshenko reference FE implementation, and new verification datasets and figures. The original MATLAB program has not been recovered as executable files, and the historical Abaqus input/output datasets are unavailable. Consequently, the new results must be read as a **verified reconstruction**, not as exact reproduction of every historical curve.
+The 2017 investigation established the beam configuration, mixed formulation and MATLAB solution procedure. The 2026 implementation extends that work with sparse numerical solvers, documented matrix conventions, automated tests, an independent displacement–rotation reference formulation and reproducible verification datasets. The original executable MATLAB program and historical Abaqus input/output datasets are unavailable; the present verification therefore concerns the reconstructed model rather than exact reproduction of the historical curves.
 
 The goals are to (i) formulate and assemble the mixed finite element system; (ii) reproduce the documented static and distributed temporal loading scenarios; (iii) establish error and convergence behavior; (iv) independently check selected responses; and (v) make the analysis reproducible without proprietary software.
 
@@ -42,11 +42,11 @@ The area, second moment, and isotropic shear modulus are
 
 $$A=bh,\qquad I=\frac{bh^3}{12},\qquad G=\frac{E}{2(1+\nu)}.$$
 
-Three historical distributed-load histories were implemented as distinct profiles. A constant profile equals $q_0$ during the active interval; a sinusoidal profile follows $q_0\sin(t)$ as written in the archived model; and the historical triangular/ramp profile peaks at **$0.5q_0$**, not $q_0$. A separate unit-height triangular pulse is available as a modern demonstration only; it is not presented as a historical loading case. Since the sine argument is written simply as $t$, its dimensional interpretation requires a consistent choice of time scale (the reconstruction treats the supplied seconds numerically as a 1 rad/s argument).
+Three historical distributed-load histories were implemented as distinct profiles. A constant profile equals $q_0$ during the active interval; a sinusoidal profile follows $q_0\sin(t)$ as written in the archived model; and the historical triangular/ramp profile peaks at **$0.5q_0$**, not $q_0$. A separate unit-height triangular pulse provides an additional comparison. Since the sine argument is written simply as $t$, its dimensional interpretation requires a consistent choice of time scale (the reconstruction treats the supplied seconds numerically as a 1 rad/s argument).
 
 # 3. Timoshenko beam theory and mixed unknowns
 
-Timoshenko beam theory accounts for both bending and transverse shear deformation, while the dynamic model also retains rotary inertia. In the independent conventional formulation, the displacement $w(x,t)$ and rotation $\phi(x,t)$ describe the beam's kinematics. With a consistent sign convention,
+Timoshenko beam theory accounts for both bending and transverse shear deformation, while the independent displacement–rotation dynamic reference explicitly includes rotary inertia. In the independent conventional formulation, the displacement $w(x,t)$ and rotation $\phi(x,t)$ describe the beam's kinematics. With a consistent sign convention,
 
 $$\gamma=w_{,x}-\phi,\qquad \kappa=\phi_{,x},$$
 
@@ -77,7 +77,7 @@ $$\mathbf K_e=\frac{1}{\ell_e}
 1&\beta&-1&a
 \end{bmatrix}.$$
 
-The matrix is non-symmetric by construction. The printed 2017 **static** code gives $-a$ in the bottom-right position, but the **dynamic** formulation contains $+a$. Direct implementation of $-a$ produces a non-convergent static response; the $+a$ version converges and agrees with an independent physical FE model. This is an **audited correction**, not an unmodified transcription. An explicit numerical record is supplied in the repository's source audit and the figure `static_matrix_sign_audit.png`.
+The matrix is non-symmetric by construction. The printed 2017 **static** code gives $-a$ in the bottom-right position, but the **dynamic** formulation contains $+a$. Direct implementation of $-a$ produces strongly mesh-dependent static displacements over the investigated sequence; the $+a$ variant converges and agrees with the independent FE reference. An explicit numerical record is supplied in the repository's source audit and the figure `static_matrix_sign_audit.png`.
 
 Element contributions are assembled into sparse global arrays. The uniformly distributed load is integrated against the linear displacement shape functions, including partially loaded elements, and the concentrated load is distributed consistently between adjacent displacement nodes if its location does not coincide with a mesh node. Free degrees of freedom are solved by sparse linear algebra instead of explicitly computing an inverse.
 
@@ -111,7 +111,7 @@ $$(\mathbf M+\lambda\Delta t^2\mathbf K)\mathbf u_{j+1}
 +(-\mathbf M-\beta_t\Delta t^2\mathbf K)\mathbf u_{j-1}
 +\Delta t^2(\beta_t\mathbf f_{j-1}+\alpha\mathbf f_j+\lambda\mathbf f_{j+1}).$$
 
-The new 2026 implementation additionally provides **Newmark average acceleration**. This is used to isolate time-integration effects and to compare two independently discretized FE systems on identical temporal footing; it is not represented as a method present in the 2017 model. The historical recurrence shows pronounced algorithmic damping in the selected numerical tests.
+The 2026 implementation also provides Newmark average acceleration for temporal comparison and for comparison of the two spatial discretizations with a common time integrator. The historical recurrence shows pronounced algorithmic damping in the selected numerical tests.
 
 ## 4.3 Independent physical Timoshenko finite elements
 
@@ -136,13 +136,13 @@ $$w_q(L/2)=\frac{5qL^4}{384EI}+\frac{qL^2}{8k_sGA},$$
 
 $$w_Q(L/2)=\frac{QL^3}{48EI}+\frac{QL}{4k_sGA}.$$
 
-In the uniform-load benchmark with the baseline material and geometry, the analytical displacement is **25.009287 mm**. A 65-node mixed mesh gives **25.004408 mm**, corresponding to **0.0195%** relative error. At 129 nodes the computed value is **25.008067 mm**, with **0.00488%** relative error. These are useful continuum checks of the static mixed stiffness and support/load handling; they are not the fixed–pinned source load case.
+In the uniform-load benchmark with the baseline material and geometry, the analytical displacement is **25.009287 mm**. A 65-node mixed mesh gives **25.004408 mm**, corresponding to **0.0195%** relative error. At 129 nodes the computed value is **25.008067 mm**, with **0.00488%** relative error. These simply supported benchmarks assess the static mixed stiffness and support/load treatment separately from the fixed–pinned configuration.
 
 ![Analytical simply supported verification: numerical convergence toward a closed-form midspan displacement.](../results/figures/analytical_validation_convergence.png)
 
 ## 5.2 Fixed–pinned static convergence
 
-The original engineering configuration includes both the central concentrated force and the left-half distributed load. Its reconstructed mixed response converges toward a **9.562 mm** midpoint deflection. The maximum displacement lies slightly away from midspan, near **9.658 mm** for the refined 101-node solution.
+The original engineering configuration includes both the central concentrated force and the left-half distributed load. Its reconstructed mixed response converges toward a **9.562 mm** midpoint deflection. The maximum sampled nodal displacement lies slightly away from midspan, near **9.658 mm** for the refined 101-node solution.
 
 ![Mesh-refinement curves for the fixed–pinned beam under the documented static loading.](../results/figures/original_case_mesh_convergence.png)
 
@@ -156,7 +156,7 @@ The original engineering configuration includes both the central concentrated fo
 | 65 | 9.562227 | 9.555796 | 0.0673 |
 | 129 | **9.561999** | **9.560391** | **0.0168** |
 
-The diminishing difference indicates that the two structurally different FEM formulations approach the same static response. It does **not** establish that the historical Abaqus geometry and loading were identical, because their underlying input datasets are not available.
+The diminishing difference indicates that the two FE formulations approach the same static midspan response. It does **not** establish that the historical Abaqus geometry and loading were identical, because their underlying input datasets are not available.
 
 ![Independent conventional Timoshenko FEM comparison: static response, convergence, and short-time transient.](../results/figures/independent_fem_validation.png)
 
@@ -168,11 +168,11 @@ $$(k_sGAk^2-\rho A\omega^2)(EIk^2+k_sGA-\rho I\omega^2)-(k_sGAk)^2=0.$$
 
 The analytical first bending frequency is **24.721390 Hz**. At 41 nodes, the mixed model gives **24.734090 Hz** (0.0514% above the analytical value); the conventional physical FEM gives **24.740443 Hz** (0.0771% above the analytical value). These are selected first-mode accuracy tests and are not complete verification of all dynamic modes.
 
-![First-mode continuum and conventional FEM frequency comparison.](../results/figures/independent_frequency_verification.png)
+![First-mode continuum and finite element frequency comparison.](../results/figures/independent_frequency_verification.png)
 
 ## 5.5 Dynamic loading and independent transient comparison
 
-The reconstructed source-based three-level method gives the following **peak midpoint deflections** at 21 nodes and $\Delta t=0.002$ s:
+The reconstructed source-based three-level method gives the following sampled peak midpoint deflections at 21 nodes and $\Delta t=0.002$ s:
 
 | Distributed loading | Three-level peak, mm |
 |:--|--:|
@@ -180,17 +180,17 @@ The reconstructed source-based three-level method gives the following **peak mid
 | Sinusoidal $\sin(t)$ | 8.9183 |
 | Historical ramp/triangle, peak $0.5q_0$ | 8.0213 |
 
-For the constant case, Newmark average acceleration gives **19.0928 mm** maximum displacement over the same configured simulation. This difference highlights substantial time-integration sensitivity: peaks from different numerical integrators are **not interchangeable reference solutions** without a convergence and damping study.
+For the constant case, Newmark average acceleration gives **19.0928 mm** sampled maximum midspan displacement over the same configured simulation. This difference highlights substantial time-integration sensitivity: peaks from different numerical integrators are **not interchangeable reference solutions** without a convergence and damping study.
 
-In a separate short-time validation using identical Newmark integration, a 41-node mixed solver and an independent conventional FE solver produce a midpoint time-history RMS difference of **0.132761 mm**, equivalent to **0.699%** of the independent response's peak over $0\le t\le0.2$ s. This verifies a selected transient interval and parameter combination, not the entirety of the historical Abaqus dynamic study.
+In a separate short-time validation using identical Newmark integration, a 41-node mixed solver and an independent conventional FE solver produce a midpoint time-history RMS difference of **0.132761 mm**, equivalent to **0.699%** of the independent response's peak over $0\le t\le0.2$ s. This comparison characterizes the specified transient interval and parameter set; historical Abaqus time histories are unavailable.
 
 ![Dynamic midpoint deflection histories for the three documented load shapes.](../results/figures/dynamic_three_loading_cases.png)
 
 ## 5.6 Stress recovery and interpretation
 
-With element-averaged mixed moment $M_{\mathrm{mid}}$ and transverse shear force approximation $V=(M_j-M_i)/\ell_e$, the outer-fiber bending stress magnitude is $|M_{\mathrm{mid}}|h/(2I)$. The 2017 code's published expression $|M_{\mathrm{mid}}|h/(4I)$ corresponds instead to a quarter-thickness evaluation point and is half the outer-fiber value. For a rectangular section, the section-average transverse shear is $V/A$ and the classical parabolic maximum is $3V/(2A)$; the Timoshenko effective stress $V/(k_s A)$ is a distinct energy-equivalent measure.
+With element-averaged mixed moment $M_{\mathrm{mid}}$ and static transverse shear approximation $V=(M_j-M_i)/\ell_e$, the outer-fiber bending stress magnitude is $|M_{\mathrm{mid}}|h/(2I)$. The 2017 code's published expression $|M_{\mathrm{mid}}|h/(4I)$ corresponds instead to a quarter-thickness evaluation point and is half the outer-fiber value. For a rectangular section, the section-average transverse shear is $V/A$ and the classical parabolic maximum is $3V/(2A)$; the Timoshenko effective stress $V/(k_s A)$ is a distinct energy-equivalent measure.
 
-For the refined source loading case at 101 nodes, the maximum **linear-elastic** outer-fiber normal stress is **259.585 MPa**, versus **129.792 MPa** under the literal historical quarter-thickness expression. The maximum absolute section-average transverse shear is **4.864 MPa**.
+For the refined source loading case at 101 nodes, the maximum sampled linear-elastic outer-fiber normal stress is **259.585 MPa**, versus **129.792 MPa** under the literal historical quarter-thickness expression. The maximum sampled absolute section-average transverse shear is **4.864 MPa**. The values are evaluated at element midpoints. In transient analyses the moment-gradient shear measure is not independently verified as the full physical dynamic shear force accounting for rotary inertia.
 
 ![Stress recovery with explicit source-measure, surface-stress, and shear conventions.](../results/figures/verified_stress_recovery.png)
 
@@ -200,16 +200,16 @@ The material is specified through elastic constants but **not** through a partic
 
 Four limitations materially affect interpretation:
 
-1. **Printed static stiffness sign.** The static code listing contains $-a$ in one position, whereas the documented dynamic form uses $+a$. The literal static variant does not exhibit acceptable convergence under mesh refinement, while the corrected variant agrees with the independent formulation. The correction is recorded rather than hidden.
-2. **Original static deflection graph.** A historical plot appears to peak near **19 mm**. The documented parameters and two independent modern discretizations instead yield a converged maximum near **9.66 mm**. Its origin remains unresolved. The graph cannot be claimed as exactly reproduced.
+1. **Printed static stiffness sign.** The static code listing contains $-a$ in one position, whereas the documented dynamic form uses $+a$. The literal static variant does not exhibit acceptable convergence under mesh refinement, while the corrected variant agrees with the independent formulation. The selected coefficient is supported by the static refinement comparison.
+2. **Original static deflection graph.** A historical plot appears to peak near **19 mm**. The documented parameters and two independent modern discretizations instead yield a converged maximum near **9.66 mm**. Its origin remains unresolved. The available model parameters do not reproduce the archived curve.
 3. **Historical Abaqus comparisons.** Numerical Abaqus data, modeling choices, and executable input files have not been recovered. Reported historical Abaqus matches cannot be treated as independently audited benchmarks.
 4. **Model and temporal scope.** Beam theory assumes small displacement gradients and linear elastic behavior. The short-time independent dynamic comparison, first-mode frequency benchmark, and exact semidiscrete modal checks do not establish broadband dynamic accuracy or material validity under any proposed service application.
 
-The report's strongest claims are therefore **method verification for selected cases**, convergence, and reproducibility—not calibration to experimental data or exact historical reproduction.
+The results establish numerical verification for the specified benchmarks, rather than experimental calibration or full historical reproduction.
 
 # 7. Software organization and reproducibility
 
-The Python package contains a source-derived mixed solver (`model.py`, `dynamic.py`), independently derived physical reference solver (`reference.py`), continuum benchmarks (`analytical.py`), and stress recovery (`stress.py`). Example scripts write CSV files and regenerated figures. Automated tests currently verify **30 numerical and regression conditions**, and a GitHub Actions workflow is included for Windows and Linux.
+The Python package contains a source-derived mixed solver (`model.py`, `dynamic.py`), independently derived physical reference solver (`reference.py`), continuum benchmarks (`analytical.py`), and stress recovery (`stress.py`). Example scripts write CSV files and regenerated figures. The November 2026 baseline includes 30 numerical regression cases, and a GitHub Actions workflow is included for Windows and Linux.
 
 A clean installation requires Python **3.11 or newer**:
 
@@ -219,18 +219,21 @@ python -m venv .venv
 python -m pip install -e '.[dev]'
 python -m pytest -q
 python examples/reproduce_original_static.py
+python examples/verify_simply_supported.py
 python examples/reproduce_dynamic_cases.py
+python examples/verify_free_vibration.py
 python examples/validate_independent_reference.py
 python examples/recover_stresses.py
+python examples/audit_historical_static.py
 ```
 
-No commercial FE license is required to run the provided scripts. The repository's verification documentation contains detailed provenance, numerical conventions, source-code inconsistencies, and unresolved work. Public users should cite the **2026 reconstruction** for the Python software rather than assume the current source code was authored in 2017.
+No commercial FE license is required to run the provided scripts. The repository's verification documentation contains detailed provenance, numerical conventions, source-code inconsistencies, and unresolved work. Software citations identify the version of the 2026 implementation using `CITATION.cff`.
 
 # 8. Conclusions
 
-The completed reconstruction demonstrates a usable mixed Timoshenko beam FE implementation with documented static and dynamic numerical methods. Closed-form midspan deflection benchmarks establish static accuracy; a separately formulated physical reference FE implementation agrees closely as the beam mesh is refined; and a continuum Timoshenko frequency equation provides an independent check of the first bending frequency. Explicit dynamic-integrator comparisons reveal that the historical three-level method can introduce substantial numerical damping at selected time steps. Stress postprocessing has been corrected and clearly labeled by through-thickness location and shear definition.
+The reconstructed mixed Timoshenko beam implementation provides documented static and dynamic numerical methods. Closed-form midspan deflection benchmarks establish static accuracy; a separately formulated physical reference FE implementation agrees closely as the beam mesh is refined; and a continuum Timoshenko frequency equation provides an independent check of the first bending frequency. Explicit dynamic-integrator comparisons reveal that the historical three-level method can introduce substantial numerical damping at selected time steps. Stress recovery distinguishes through-thickness evaluation locations and section shear measures.
 
-The reconstructed program is suitable as an **auditable scientific programming portfolio project** in computational mechanics. It remains intentionally narrower than a full industrial design verification or a conclusive reproduction of the 2017 Abaqus comparisons. Future work should focus on recovering historical numerical data if possible, performing broader temporal-convergence and higher-mode studies, and extending validation to appropriately specified material behavior.
+The verification scope is limited to the specified linear-elastic beam benchmarks. Industrial design qualification and reproduction of the 2017 Abaqus comparisons require additional evidence. Future work should focus on recovering historical numerical data if possible, performing broader temporal-convergence and higher-mode studies, and extending validation to appropriately specified material behavior.
 
 # References
 
@@ -240,4 +243,4 @@ The reconstructed program is suitable as an **auditable scientific programming p
 
 # Provenance note
 
-The mechanical coursework study was completed in **2017**. This English report, its Python implementation, verification programs, additional physical FEM reference, generated figures, and test suite were produced during **November 2026**. The English account is a revised, independently documented reconstruction and is **not** presented as a verbatim 2017 manuscript. No underlying historical Abaqus input/output datasets or experimental measurements are distributed.
+The original computational study dates to 2017. The Python implementation, independent reference solver, verification datasets and technical report originated in November 2026. The numerical results are distinct from the unavailable historical Abaqus datasets and do not include experimental measurements.
