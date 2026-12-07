@@ -1,0 +1,34 @@
+name: Archive published report for inspection
+on:
+  push:
+    branches: [audit/published-report-inspection]
+    paths:
+      - .github/workflows/archive-published-report.yml
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bbeef0b835c843439e96cf793bc2e2273b5a74c4
+          persist-credentials: false
+      - name: Record published report provenance
+        run: |
+          test "$(git rev-parse HEAD)" = "bbeef0b835c843439e96cf793bc2e2273b5a74c4"
+          mkdir -p audit-provenance
+          git rev-parse HEAD > audit-provenance/commit.txt
+          sha256sum docs/Technical_Report.pdf > audit-provenance/report-sha256.txt
+          git ls-tree HEAD docs/Technical_Report.pdf > audit-provenance/report-git-blob.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: published-report-inspection
+          path: |
+            docs/Technical_Report.pdf
+            docs/TECHNICAL_REPORT.md
+            docs/assets/
+            results/
+            audit-provenance/
+          if-no-files-found: error
+          retention-days: 30
