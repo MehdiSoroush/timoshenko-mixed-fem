@@ -14,7 +14,9 @@ import numpy as np
 from scipy.linalg import eigh
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import splu, spsolve
-from .model import Beam
+from .model import (Beam, _validate_coordinates, _validate_element_length,
+                    _validate_node_count, _validate_load_intensities)
+from numbers import Integral
 
 ReferenceBoundary = Literal["fixed-pinned", "pinned-pinned"]
 
@@ -45,8 +47,7 @@ def reference_element_matrices(beam: Beam, length: float):
     DOFs [w_i, phi_i, w_j, phi_j]; engineering shear strain w' - phi.
     Shear term is integrated at element midpoint; bending term is exact.
     """
-    if length <= 0:
-        raise ValueError("Element length must be positive")
+    _validate_element_length(length)
     b_shear = np.array([-1/length, -0.5, 1/length, -0.5])
     b_curv = np.array([0, -1/length, 0, 1/length])
     k = (beam.kGA * length * np.outer(b_shear, b_shear)
@@ -58,8 +59,7 @@ def reference_element_matrices(beam: Beam, length: float):
 
 
 def assemble_reference(beam: Beam, n_nodes: int):
-    if n_nodes < 3:
-        raise ValueError("At least three nodes are required")
+    _validate_node_count(n_nodes)
     x = np.linspace(0, beam.length, n_nodes)
     k = lil_matrix((2*n_nodes, 2*n_nodes))
     m = lil_matrix((2*n_nodes, 2*n_nodes))
@@ -73,6 +73,7 @@ def assemble_reference(beam: Beam, n_nodes: int):
 
 
 def reference_free_dofs(n_nodes: int, boundary: ReferenceBoundary):
+    _validate_node_count(n_nodes)
     if boundary == "fixed-pinned":
         constrained = (0, 1, 2*n_nodes-2)
     elif boundary == "pinned-pinned":
@@ -86,6 +87,8 @@ def reference_free_dofs(n_nodes: int, boundary: ReferenceBoundary):
 
 def reference_load(nodes: np.ndarray, q: float, q_end: float, point: float, x_point: float):
     """Independent consistent force assembly: [vertical force, 0 moment] per node."""
+    nodes = _validate_coordinates(nodes)
+    _validate_load_intensities(q, point)
     f = np.zeros(2*len(nodes))
     if not (0 <= q_end <= nodes[-1] and 0 <= x_point <= nodes[-1]):
         raise ValueError("Load positions must lie within the beam")
@@ -121,12 +124,16 @@ def solve_reference_static(n_nodes: int = 81, *, beam: Beam | None = None,
     u=np.zeros(2*n_nodes)
     u[free]=spsolve(K[free,:][:,free],f[free])
     residual=K@u-f
+    if not np.isfinite(u).all() or not np.isfinite(residual).all():
+        raise FloatingPointError("Reference static solution or residual contains non-finite values")
     return ReferenceStaticSolution(x,u[::2],u[1::2],float(np.linalg.norm(residual[free])))
 
 
 def reference_first_frequencies(beam: Beam, n_nodes: int, *, boundary: ReferenceBoundary="pinned-pinned", count:int=4) -> np.ndarray:
     x,K,M=assemble_reference(beam,n_nodes)
     free=reference_free_dofs(n_nodes,boundary)
+    if isinstance(count, (bool, np.bool_)) or not isinstance(count, Integral) or not 1 <= count <= len(free):
+        raise ValueError("count must be an integer between 1 and the number of free DOFs")
     vals=eigh(K[free,:][:,free].toarray(),M[free,:][:,free].toarray(),
               subset_by_index=(0,count-1),eigvals_only=True)
     if np.any(vals <= 0):
@@ -145,10 +152,14 @@ def solve_reference_dynamic(n_nodes:int=41, *, beam:Beam|None=None,
     # Import only the shared *load time profile*, never the mixed matrices.
     from .dynamic import load_multiplier
     b=beam or Beam()
+    _validate_load_intensities(distributed_intensity, point_force)
     if not np.isfinite(dt) or not np.isfinite(t_end) or dt<=0 or t_end<=0:
         raise ValueError("Time and timestep must be finite and positive")
-    n_steps=int(round(t_end/dt))
-    if n_steps < 2 or not np.isclose(n_steps*dt,t_end,atol=1e-12,rtol=1e-10):
+    ratio=t_end/dt
+    if not np.isfinite(ratio):
+        raise ValueError("t_end/dt must be a finite integer >= 2")
+    n_steps=int(round(ratio))
+    if n_steps < 2 or not np.isclose(ratio,n_steps,atol=1e-12,rtol=1e-10):
         raise ValueError("t_end/dt must be an integer >= 2")
     nodes,K,M=assemble_reference(b,n_nodes)
     free=reference_free_dofs(n_nodes,boundary)
@@ -169,6 +180,8 @@ def solve_reference_dynamic(n_nodes:int=41, *, beam:Beam|None=None,
         a[j+1]=lu.solve(forces[j+1]-k@up)
         u[j+1]=up+0.25*dt**2*a[j+1]
         v[j+1]=vp+dt*.5*a[j+1]
+    if not all(np.isfinite(field).all() for field in (u, v, a)):
+        raise FloatingPointError("Reference dynamic solution contains non-finite values")
     full=np.zeros((n_steps+1,2*n_nodes))
     full[:,free]=u
     return ReferenceDynamicSolution(nodes,times,full[:,::2],full[:,1::2])

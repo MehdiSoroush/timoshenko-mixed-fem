@@ -1,13 +1,16 @@
 # Changelog
 
-## Unreleased — editorial documentation revision
+## 0.4.1 — December 2026 (Numerical robustness and reproducibility)
 
-- Standardized academic authorship and provenance throughout the research documentation.
-- Consolidated verification descriptions and removed development-stage narration; numerical algorithms and datasets were not changed.
+- Validated finite beam properties, element lengths, node counts, loads, time grids, frequency inputs and stress data.
+- Added deterministic modal normalization and explicit 41-node mixed/continuum/reference frequency exports.
+- Qualified all 21 result files through original-source control and integrated regeneration; added field-specific comparison tests and a pinned environment.
+- Revised scientific documentation, stress and residual interpretation, and the synchronized technical report.
+- Retained the original element matrices and time-integration formulas. Historical Abaqus data and full broadband dynamic verification remain outstanding.
 
-## 0.4.0 — November 2026 (English documentation and publication audit)
+## 0.4.0 — November 2026 (Technical documentation and reproducibility)
 
-- Added a complete English technical report (Markdown and PDF), with mathematical methods, verification tables and figures, and provenance.
+- Added a technical research report (Markdown and PDF), with mathematical methods, verification tables and figures, and provenance.
 - Standardized public-facing descriptions of the 2017 coursework and November 2026 Python reconstruction.
 - Added CITATION.cff, MIT license, and reproducibility documentation.
 - Re-ran all 30 numerical tests; no numerical solver changes in this release.
@@ -24,7 +27,7 @@
 - Added stress recovery with clearly differentiated outer-fiber, historical,
   section-average, maximum rectangular, and effective Timoshenko definitions.
 - Audited the contradictory printed static `-a` and dynamic `+a` coefficients.
-- Expanded source transparency, mathematical formulation, and numerical verification documentation; archival 2017 coursework PDF remains excluded.
+- Expanded source transparency, mathematical formulation, and numerical verification documentation.
 - Expanded automated numerical tests from 22 to 30.
 
 ## 0.2.0 — November 2026 (Dynamic implementation)

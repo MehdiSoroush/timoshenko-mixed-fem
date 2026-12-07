@@ -1,6 +1,6 @@
 # Historical model correspondence and numerical reconstruction
 
-**Historical reference:** A 2017 graduate-level FEM coursework report (64 PDF pages). The archival report is not included in this repository. PDF page references below identify locations in that source.
+**Historical reference:** A 2017 graduate-level FEM coursework report (64 PDF pages). The page references identify locations in the historical report.
 
 ## Archival source correspondence
 
@@ -10,33 +10,18 @@
 | Material data and cross-section | 10, 32, 38 | Data adopted |
 | Mixed beam formulation (`w` + bending moment `M`) | 17-27 | Formulation reviewed; not independently audited in full |
 | Local 4x4 static stiffness matrix | 38 | **Corrected:** printed static listing has `-a` in final diagonal, inconsistent with PDF p.33 dynamic `+a`. The corrected `+a` converges and agrees with independent FEM; see independent verification |
-| Static force assembly, constraints, linear solve | 39-40 | Reimplemented; some obvious numerical issues improved |
-| Dynamic mass and time integrator | 33-37 | **Implemented; independent continuum bending-frequency and separate physical FE transient check now added; archival Abaqus datasets unavailable** |
+| Static force assembly, constraints, linear solve | 39-40 | Sparse assembly, consistent loads and boundary elimination implemented |
+| Dynamic mass and time integrator | 33-37 | Implemented; checked against a continuum bending frequency and an independent FE transient response; historical Abaqus datasets unavailable |
 | Abaqus comparisons and convergence figures | 42-63 | Historical reported results only; original numeric data unavailable |
 
 ## Numerical implementation choices
 
-1. Separate `beam.width` from the source's element matrix variable `b`.
-   Source PDF p. 38 uses `B=0.03`, `A=b*h` and `I=b*h^3/12` while it later
-   defines `b` as an element stiffness coefficient; this is inconsistent
-   in literal MATLAB variable case. Here dimensions and coefficients do
-   not share names.
-2. Use a sparse global stiffness matrix and sparse linear solver, not
-   `inv(Kt)*Ft` (PDF p. 40).
-3. Explicitly preserve the **three** constrained mixed DOFs in the
-   fixed-pinned source configuration: `w(0)=0`, `w(L)=0`, `M(L)=0`.
-4. For a force located between nodes, use linear interpolation to the
-   neighboring deflection DOFs (source assumes odd `n`, center at a node).
-5. For distributed loads ending inside an element, integrate the shape
-   functions on the loaded subsegment, rather than assume load transitions
-   must coincide with element edges.
-6. Retain the **non-symmetric source element matrix** rather than
-   silently replacing the author's mixed formulation with a standard
-   displacement/rotation Timoshenko element. **Important correction:** the
-   original printed *static* last diagonal is `-a`, while the dynamic
-   listing uses `+a`. The printed `-a` form gives nonconvergent deflections; the
-   implementation therefore uses the independently validated `+a`. The separate
-   standard model is used for verification only (see `INDEPENDENT_VERIFICATION.md`).
+1. The section width and element coefficient use distinct identifiers. The historical listing (p. 38) defines `B=0.03`, uses `b` in the section properties, and later defines `b` as a stiffness coefficient.
+2. Sparse assembly and solution replace the explicit matrix inverse in the historical listing (p. 40).
+3. The fixed–pinned mixed constraints are `w(0)=0`, `w(L)=0`, and `M(L)=0`.
+4. Off-node concentrated forces are distributed by linear shape functions, extending the historical odd-node midpoint configuration.
+5. Distributed forces are integrated over the loaded subsegments of elements.
+6. The nonsymmetric mixed formulation is retained. The final static stiffness diagonal uses `+a`, consistent with the dynamic listing and the independent static comparison. The `-a` variant exhibits mesh-dependent predictions over the investigated sequence. The displacement–rotation formulation serves as a separate reference (see [independent verification](INDEPENDENT_VERIFICATION.md)).
 
 ## Analytical and numerical benchmarks
 
@@ -66,6 +51,5 @@ The available numerical evidence covers the specified static, first-mode, and se
 
 ## Research provenance
 
-This is a modern **Python reconstruction** of a 2017 MATLAB coursework model,
-not the recovered MATLAB source code. The numerical tests, datasets, and figures are computed using the 2026 Python implementation; no experimental measurements are included as validation data.
+The 2026 Python implementation reconstructs the documented 2017 MATLAB model. The numerical tests, datasets and figures originate from the Python implementation; no experimental measurements are included.
 

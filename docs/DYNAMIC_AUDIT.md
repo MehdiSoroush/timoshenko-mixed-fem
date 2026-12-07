@@ -1,8 +1,7 @@
 # Dynamic mixed finite element formulation and verification
 
-**Original project:** 2017 (Tir 1396, Iranian calendar).  
-**Current implementation:** Python reconstruction, November 2026.  
-**Provenance:** Archival 2017 coursework report remains private; it is **not distributed in this repository**.
+**Original study:** 2017.  
+**Python implementation:** November 2026.
 
 ## Archival formulation correspondence
 
@@ -37,7 +36,7 @@ Me = le * [[c/3, d/3, c/6, d/6],
            [0,   g/6, 0,   g/3]]
 ```
 
-The implementation does **not** silently replace it with a symmetric beam mass matrix. The first physical modes of the generalized `(K, M)` matrix pencil are verified with a separate generalized-eigenvalue computation, but that is *not* sufficient to independently establish continuum accuracy of the full dynamic model.
+The nonsymmetric mixed mass matrix is retained. The generalized eigenproblem supplies a semidiscrete modal reference for assessing temporal integration. Continuum accuracy requires a separate analytical or spatial-discretization comparison.
 
 ### Initial step
 
@@ -70,20 +69,20 @@ At each time step, the sparse linear system is solved using a reused LU factoriz
 The central `Q=3000 N` point force is held on for the full simulation. The distributed load of `P0=4800 N/m` over the **left half** is active only during the original `L_D=1 s` interval:
 
 1. `constant`: `P(t)/P0 = 1` while active.
-2. `sine`: `P(t)/P0 = sin(t)` while active, using the original report's **1 rad/s** time dependence rather than an inferred frequency.
+2. `sine`: `P(t)/P0 = sin(t)` while active, interpreting the argument as time in seconds with an angular frequency of 1 rad/s.
 3. `source-ramp`: linearly grows and decays with an actual peak **0.5**, not 1.0. The historical discrete formula uses `floor(1/dt)` and slightly changes the profile for arbitrary step sizes. This reconstruction uses its continuous-time counterpart with exact peak 0.5 at the half-second mark when `duration=1`.
 
 An additional `unit-triangle` profile with normalized peak 1.0 provides a separate loading comparison.
 
 ## Numerical verification
 
-- The element mass coefficients have an exact-code unit test against the printed source.
+- A unit test checks the implemented mass coefficients against the transcribed matrix specification.
 - The translational mass submatrix sums to `rho*A*L` as expected for a uniform field.
 - All three historical forcing functions produce finite results and preserve displacement/moment boundary constraints.
-- The source three-level equation and the Newmark equations satisfy small numerical residuals at each step (these are **algebraic checks**, not evidence of physical validation).
-- An *independently computed FE generalized eigenvector* gives an exact scalar modal reference `q(t) = phi*cos(omega*t)` for **the discretized problem**. Newmark average-acceleration integration demonstrates second-order temporal convergence against this semidiscrete solution.
+- The weighted three-level recurrence and Newmark equations exhibit small algebraic residuals. The recurrence residual is time-scaled, whereas the Newmark residual is evaluated in the semidiscrete equilibrium equations. Their raw magnitudes are not directly comparable physical-error measures.
+- A generalized eigenvector of the assembled FE matrix pencil gives an exact scalar modal reference `q(t) = phi*cos(omega*t)` for **the discretized problem**. Newmark average-acceleration integration demonstrates second-order temporal convergence against this semidiscrete solution.
 - **Significant algorithmic damping** is present in the original three-level scheme for the first mode at the selected timesteps. It may strongly influence the original dynamic graphs. Newmark average acceleration is included as a separate 2026 temporal comparison.
-- The first simply-supported natural frequency approaches the expected order of magnitude from the Euler-Bernoulli slender-beam expression. That expression is only an approximate reference for the Timoshenko beam.
+- The Euler–Bernoulli frequency provides a slender-beam approximation. The analytical Timoshenko bending frequency, including rotary inertia, provides the independent continuum benchmark for the reported first-mode comparison.
 
 Complementary continuum-frequency, independently assembled FE, and stress-recovery comparisons are reported in [independent numerical verification](INDEPENDENT_VERIFICATION.md). Archival Abaqus numerical datasets and complete historical time histories are unavailable.
 
