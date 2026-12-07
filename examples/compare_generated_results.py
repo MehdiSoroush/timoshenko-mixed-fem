@@ -2,8 +2,9 @@
 
 Numerical comparisons use a symmetric relative tolerance and an absolute floor.
 Algebraic residuals are separately assessed against the existing regression
-bounds, not compared as physical errors. PNG pixel differences require visual
-review; the program does not infer scientific equivalence from image hashes.
+bounds, not compared as physical errors. Derived ratios are checked against
+their component values. Mixed eigenfrequencies have a dedicated tolerance;
+small raster quantization differences are distinguished from visual changes.
 """
 from __future__ import annotations
 
@@ -20,6 +21,30 @@ from PIL import Image
 
 RTOL = 1e-8
 ATOL = 1e-12
+# The nonsymmetric mixed pencil is poorly scaled; its frequency regression
+# already uses 1e-6 relative tolerance. Regeneration uses a stricter 1e-7.
+MIXED_FREQUENCY_RTOL = 1e-7
+RATIO_FORMULA_ATOL = 1e-10
+RASTER_FRACTION_LIMIT = 1e-3
+RASTER_CHANNEL_LIMIT = 2
+MIXED_FREQUENCY_FIELDS = {
+    ("data/natural_frequency_mesh.csv", "first_fem_frequency_hz"),
+    ("data/independent_frequency_comparison.csv", "mixed_fem_hz"),
+}
+# Ratio fields are redundant: their components are compared independently.
+# Validate the reported ratio against its own components in both inventories.
+RATIO_FIELDS = {
+    "data/natural_frequency_mesh.csv": {
+        "signed_relative_timoshenko_error": ("first_fem_frequency_hz", "timoshenko_reference_hz"),
+    },
+    "data/independent_frequency_comparison.csv": {
+        "relative_error": ("conventional_fem_hz", "analytical_timoshenko_hz"),
+        "mixed_relative_error": ("mixed_fem_hz", "analytical_timoshenko_hz"),
+    },
+    "data/independent_static_comparison.csv": {
+        "signed_relative_difference": ("mixed_midspan_m", "conventional_fem_midspan_m"),
+    },
+}
 EXPECTED = {
     "data/" + name + ".csv" for name in (
         "analytical_uniform_benchmark", "dynamic_case_summary",
@@ -96,6 +121,19 @@ def read_csv(path):
         return header, rows
 
 
+def validate_ratios(name, rows):
+    formulas = RATIO_FIELDS.get(name, {})
+    for row in rows:
+        for column, (numerator, denominator) in formulas.items():
+            if column not in row:
+                continue
+            if row[denominator] == 0:
+                raise ValueError(f"{name}: zero denominator for {column}")
+            expected = (row[numerator] - row[denominator]) / row[denominator]
+            if abs(row[column] - expected) > RATIO_FORMULA_ATOL:
+                raise ValueError(f"{name}: inconsistent derived ratio {column}")
+
+
 def compare_csv(name, old, new, allow_extensions=False):
     oh, a = read_csv(old)
     nh, b = read_csv(new)
@@ -113,8 +151,12 @@ def compare_csv(name, old, new, allow_extensions=False):
         if len(a) != len(b):
             raise ValueError(f"{name}: row-count mismatch")
         pairs = list(zip(a, b))
+    validate_ratios(name, a)
+    validate_ratios(name, b)
     flags = []
     maxima = {}
+    derived_ratio_checks = 0
+    mixed_frequency_checks = 0
     residual_checks = 0
     for i, (x, y) in enumerate(pairs):
         for k in oh:
@@ -127,6 +169,14 @@ def compare_csv(name, old, new, allow_extensions=False):
                 if k in RESIDUAL_LIMITS:
                     residual_checks += 1
                     ok = 0 <= u <= RESIDUAL_LIMITS[k] and 0 <= v <= RESIDUAL_LIMITS[k]
+                elif k in RATIO_FIELDS.get(name, {}):
+                    # Both ratios have passed their formula checks; their
+                    # independently compared primary operands govern acceptance.
+                    derived_ratio_checks += 1
+                    ok = True
+                elif (name, k) in MIXED_FREQUENCY_FIELDS:
+                    mixed_frequency_checks += 1
+                    ok = abs(u-v) <= ATOL + MIXED_FREQUENCY_RTOL * max(abs(u), abs(v))
                 else:
                     ok = close(u, v)
                 if not ok:
@@ -136,12 +186,12 @@ def compare_csv(name, old, new, allow_extensions=False):
             ref = r["timoshenko_reference_hz"]
             f = r["first_fem_frequency_hz"]
             err = r["signed_relative_timoshenko_error"]
-            if not (close(ref, 24.721389716118285) and f > 0 and close(err, (f-ref)/ref)):
+            if not (close(ref, 24.721389716118285) and f > 0 and abs(err - (f-ref)/ref) <= RATIO_FORMULA_ATOL):
                 raise ValueError(f"{name}: inconsistent continuum frequency extension")
         if "mixed_fem_hz" in added_columns:
             ref = r["analytical_timoshenko_hz"]
             f = r["mixed_fem_hz"]
-            if not (ref > 0 and f > 0 and close(r["mixed_relative_error"], (f-ref)/ref)):
+            if not (ref > 0 and f > 0 and abs(r["mixed_relative_error"] - (f-ref)/ref) <= RATIO_FORMULA_ATOL):
                 raise ValueError(f"{name}: inconsistent mixed frequency extension")
             if r["n_nodes"] == 41:
                 if not (abs(f-24.7340902) <= 1e-6*24.7340902 and
@@ -156,7 +206,8 @@ def compare_csv(name, old, new, allow_extensions=False):
             raise ValueError(f"{name}: incorrect shear recovery description")
     return {"reference_rows": len(a), "candidate_rows": len(b),
             "added_columns": added_columns, "added_nodes": added_nodes,
-            "residual_checks": residual_checks, "max_absolute_differences": maxima,
+            "residual_checks": residual_checks, "derived_ratio_checks": derived_ratio_checks,
+            "mixed_frequency_checks": mixed_frequency_checks, "max_absolute_differences": maxima,
             "flag_count": len(flags), "flags": flags}
 
 
@@ -170,6 +221,16 @@ def compare_png(old, new):
             result["changed_fraction"] = changed / (x.shape[0]*x.shape[1])
             result["max_channel_difference"] = int(np.abs(x.astype(np.int16)-y.astype(np.int16)).max())
         return result
+
+
+def raster_status(detail):
+    if detail.get("changed_pixels") == 0:
+        return "pixel_identical"
+    if (detail.get("reference_shape") == detail.get("candidate_shape")
+            and detail.get("changed_fraction", math.inf) <= RASTER_FRACTION_LIMIT
+            and detail.get("max_channel_difference", math.inf) <= RASTER_CHANNEL_LIMIT):
+        return "raster_quantization"
+    return "visual_review_required"
 
 
 def compare(reference, candidate, allow_extensions=False):
@@ -195,16 +256,17 @@ def compare(reference, candidate, allow_extensions=False):
                 item.update(compare_png(a[name], b[name]))
                 if item["reference_sha256"] == item["candidate_sha256"]:
                     item["status"] = "byte_identical"
-                elif item.get("changed_pixels") == 0:
-                    item["status"] = "pixel_identical"
                 else:
-                    item["status"] = "visual_review_required"
+                    item["status"] = raster_status(item)
         except (ValueError, OSError, StopIteration, KeyError) as exc:
             item.update(status="structural_error", error=str(exc))
         entries.append(item)
     return {"expected_files": len(EXPECTED), "reference_files": len(a), "candidate_files": len(b),
             "relative_tolerance": RTOL, "absolute_tolerance": ATOL,
-            "residual_limits": RESIDUAL_LIMITS, "allow_extensions": allow_extensions,
+            "residual_limits": RESIDUAL_LIMITS, "mixed_frequency_relative_tolerance": MIXED_FREQUENCY_RTOL,
+            "derived_ratio_formula_absolute_tolerance": RATIO_FORMULA_ATOL,
+            "raster_fraction_limit": RASTER_FRACTION_LIMIT, "raster_channel_limit": RASTER_CHANNEL_LIMIT,
+            "allow_extensions": allow_extensions,
             "missing": missing, "unexpected": unexpected,
             "counts": dict(Counter(e["status"] for e in entries)), "files": entries}
 

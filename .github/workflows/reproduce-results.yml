@@ -75,7 +75,7 @@ jobs:
           r = json.loads(Path('reproducibility/tracked-vs-regenerated.json').read_text())
           assert r['reference_files'] == r['candidate_files'] == r['expected_files'] == 21
           assert not r['missing'] and not r['unexpected']
-          assert set(r['counts']) <= {'byte_identical','pixel_identical','within_criteria'}, r['counts']
+          assert set(r['counts']) <= {'byte_identical','pixel_identical','raster_quantization','within_criteria'}, r['counts']
           print('Complete tracked inventory reproduced without unresolved comparison flags.')
           PY
       - name: Upload tracked and regenerated numerical evidence

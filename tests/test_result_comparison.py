@@ -51,3 +51,37 @@ def test_unexpected_row_count_rejected(tmp_path):
 def test_missing_inventory_detected(tmp_path):
     r=compare.compare(tmp_path,tmp_path)
     assert len(r["missing"]) == 21
+
+
+def test_mixed_frequency_roundoff_is_field_specific(tmp_path):
+    a,b=pair(tmp_path,
+        "n_nodes,first_fem_frequency_hz,EB_reference_hz\n17,24.8008529608,24.7408279589\n",
+        "n_nodes,first_fem_frequency_hz,EB_reference_hz\n17,24.8008523341,24.7408279589\n")
+    assert compare.compare_csv("data/natural_frequency_mesh.csv",a,b)["flag_count"] == 0
+    assert compare.compare_csv("test.csv",a,b)["flag_count"] == 1
+    b.write_text("n_nodes,first_fem_frequency_hz,EB_reference_hz\n17,24.8009,24.7408279589\n")
+    assert compare.compare_csv("data/natural_frequency_mesh.csv",a,b)["flag_count"] == 1
+
+
+def test_derived_relative_errors_use_verified_operands(tmp_path):
+    header="n_nodes,mixed_midspan_m,conventional_fem_midspan_m,signed_relative_difference\n"
+    x,y,z=0.009561999379463703,0.00956039149765519,0.009560391497823106
+    a,b=pair(tmp_path,header+f"129,{x},{y},{(x-y)/y}\n",
+             header+f"129,{x},{z},{(x-z)/z}\n")
+    r=compare.compare_csv("data/independent_static_comparison.csv",a,b)
+    assert r["flag_count"] == 0 and r["derived_ratio_checks"] == 1
+    b.write_text(header+f"129,{x},{z},0.002\n")
+    with pytest.raises(ValueError,match="inconsistent derived ratio"):
+        compare.compare_csv("data/independent_static_comparison.csv",a,b)
+    z=0.0096
+    b.write_text(header+f"129,{x},{z},{(x-z)/z}\n")
+    assert compare.compare_csv("data/independent_static_comparison.csv",a,b)["flag_count"] == 1
+
+
+def test_raster_quantization_requires_both_bounds_and_equal_shape():
+    d={"reference_shape":[100,100,4],"candidate_shape":[100,100,4],
+       "changed_pixels":5,"changed_fraction":0.0005,"max_channel_difference":2}
+    assert compare.raster_status(d) == "raster_quantization"
+    assert compare.raster_status({**d,"max_channel_difference":3}) == "visual_review_required"
+    assert compare.raster_status({**d,"changed_fraction":0.002}) == "visual_review_required"
+    assert compare.raster_status({**d,"candidate_shape":[101,100,4]}) == "visual_review_required"
