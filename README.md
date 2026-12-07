@@ -3,24 +3,23 @@
 **Mehdi Soroush** · Research study: 2017 · Python reconstruction: 2026
 
 
-
 This repository presents a reproducible mixed finite element implementation for static and transient Timoshenko beams. The mathematical formulation originated in a graduate computational mechanics study in **2017**; the executable Python reconstruction, independent numerical reference models, and verification studies were developed in **November 2026**.
 
 The implementation combines a displacement–moment mixed formulation with a separately assembled displacement–rotation finite element model, analytical benchmarks, and reproducible static and dynamic calculations.
 
-The [English technical report](docs/TECHNICAL_REPORT.md), also available as a [PDF](docs/Technical_Report.pdf), presents the mechanics, numerical method, validation data, figures, interpretation, and limitations. Additional documentation covers the [mathematical formulation](docs/MATHEMATICAL_FORMULATION.md), [historical model correspondence](docs/SOURCE_AUDIT.md), [dynamic formulation](docs/DYNAMIC_AUDIT.md), and [independent numerical verification](docs/INDEPENDENT_VERIFICATION.md).
+The [technical research report](docs/TECHNICAL_REPORT.md) and its [November 2026 PDF edition](docs/Technical_Report.pdf) present the mechanics, numerical method, validation data, figures, interpretation, and limitations. Additional documentation covers the [mathematical formulation](docs/MATHEMATICAL_FORMULATION.md), [historical model correspondence](docs/SOURCE_AUDIT.md), [dynamic formulation](docs/DYNAMIC_AUDIT.md), and [independent numerical verification](docs/INDEPENDENT_VERIFICATION.md).
 
 ## Implemented numerical methods
 
-- **Static mixed formulation:** displacement `w` and bending moment `M` as alternating nodal DOFs; non-symmetric source-derived element matrix, consistent load assembly, sparse solve.
-- **Dynamic mixed formulation:** source-derived non-symmetric 4×4 element mass matrix and assembled second-order system `M q_ddot + K q = f(t)`.
+- **Static mixed formulation:** displacement `w` and bending moment `M` as alternating nodal DOFs; nonsymmetric mixed element matrix, consistent load assembly, sparse solve.
+- **Dynamic mixed formulation:** nonsymmetric 4×4 mixed element mass matrix and assembled second-order system `M q_ddot + K q = f(t)`.
 - **Weighted three-level integration:** Crank-Nicolson/trapezoidal startup and weighted-residual three-level recurrence with `gamma=1.5`, `lambda=0.8` (algorithmic damping).
-- **Additional temporal reference:** Newmark average-acceleration integration for comparison with the source-derived recurrence.
+- **Additional temporal reference:** Newmark average-acceleration integration for comparison with the weighted three-level recurrence.
 - **Loading:** a point force at the beam midpoint, and three historical distributed load shapes (`constant`, `sin(t)`, `source-ramp`) active only during the first second, plus a separate unit-height triangular comparison profile.
 - **Verification:** independent static closed-form benchmarks, mesh convergence, source-matrix tests, generalized FE eigenanalysis, exact semidiscrete modal time solution, and automated tests.
 - **Independent verification:** a separate conventional displacement–rotation FEM with its own stiffness and physical mass matrices; Timoshenko continuum dispersion benchmark; independent dynamic response comparison; explicitly labeled stress recovery and source-code inconsistency audit.
 
-## Default source study model
+## Reference beam configuration
 
 | Quantity | Value |
 | --- | --- |
@@ -63,15 +62,15 @@ On Linux/macOS, the corresponding environment commands are `python3 -m venv .ven
 | Static beam validation | Closed-form simply-supported uniform/point-load comparisons |
 | Mixed dynamic element mass | Reproduced from original matrix specification |
 | Dynamic time solver | Source recurrence reproduced and algebraically tested |
-| Dynamic modal validation | Independent FE generalized eigenmode + exact semidiscrete solution, with new Newmark convergence |
+| Dynamic modal validation | Independent FE generalized eigenmode + exact semidiscrete solution, with Newmark temporal convergence |
 | Independent continuum frequency | Exact simply-supported Timoshenko bending frequency 24.7214 Hz; mixed 41-node result 24.7341 Hz |
-| Independent physical FE validation | Separate [w, rotation] elements: 0.0168% static midspan difference at 129 nodes; dynamic RMS 0.699% of reference peak over 0.2 s at 41 nodes |
+| Independent FE verification | Separate [w, rotation] elements: 0.0168% static midspan difference at 129 nodes; dynamic RMS 0.699% of reference peak over 0.2 s at 41 nodes |
 | Stress-recovery audit | Explicit outer-fiber, quarter-thickness, section-average, maximum rectangular and effective Timoshenko shear definitions |
 | Historical Abaqus comparisons | **Not independently reproduced**; underlying Abaqus datasets absent |
 | Historical static deflection figure | Archived plot differs from calculations using the documented model inputs |
 | Dynamic verification scope | First bending frequency checked against the Timoshenko continuum; selected short-time transient compared with independent FEM |
 
-**Stiffness-matrix convention.** The archived static MATLAB listing contains `−a` in the final stiffness diagonal, whereas the dynamic listing contains `+a`. The former is nonconvergent under the documented refinement study. The Python implementation uses the independently verified `+a` coefficient.
+**Stiffness-matrix convention.** The archived static MATLAB listing contains `−a` in the final stiffness diagonal, whereas the dynamic listing contains `+a`. The former exhibits mesh-dependent displacement predictions over the documented refinement sequence. The Python implementation uses the independently verified `+a` coefficient.
 
 **Time-integration response.** The weighted three-level recurrence exhibits algorithmic damping in the reported numerical tests. The separate Newmark implementation provides a temporal comparison; see the [dynamic verification](docs/DYNAMIC_AUDIT.md).
 
@@ -98,12 +97,12 @@ examples/                  # Reproducible example scripts
 results/data/              # Generated CSV datasets
 results/figures/           # Generated plots
 tests/                     # Numerical and regression tests
-docs/                      # English report, mathematical notes, numerical audits
+docs/                      # Technical reports and verification studies
 ```
 
 ## Linear-elastic interpretation
 
-Stress recovery is based on small-deformation, linear-elastic Timoshenko beam theory. The archived model specifies elastic properties without identifying a particular steel grade or yield strength. Plasticity, material failure, and structural strength assessment are outside the scope of the formulation. Evaluation conventions are presented in [independent verification](docs/INDEPENDENT_VERIFICATION.md) and the [mathematical formulation](docs/MATHEMATICAL_FORMULATION.md).
+Stress recovery is based on small-deformation, linear-elastic Timoshenko beam theory. The archived model specifies elastic properties without identifying a particular steel grade or yield strength. Plasticity, material failure, and structural strength assessment are outside the scope of the formulation. Stress extrema are sampled at element midpoints and, in transient analyses, at recorded times. The moment-gradient shear measure is not an independently verified dynamic shear-force reconstruction accounting for rotary inertia. Evaluation conventions are presented in [independent verification](docs/INDEPENDENT_VERIFICATION.md) and the [mathematical formulation](docs/MATHEMATICAL_FORMULATION.md).
 
 ## Research provenance and license
 

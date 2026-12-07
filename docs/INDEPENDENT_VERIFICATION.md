@@ -1,18 +1,17 @@
 # Independent finite element, continuum, and stress verification
 
-The mixed Timoshenko beam study originated in **2017** (Tir 1396). This document presents the independent static, modal, transient, and stress-recovery comparisons performed for the **November 2026 Python reconstruction**. The numerical benchmarks were computed from the documented implementation and its analytical or separately formulated reference models.
+The mixed Timoshenko beam study originated in **2017**. This document presents the independent static, modal, transient, and stress-recovery comparisons performed for the **November 2026 Python reconstruction**. The numerical benchmarks were computed from the documented implementation and its analytical or separately formulated reference models.
 
 ## Static stiffness-matrix consistency
 
 The 2017 manuscript writes the dynamic local matrix with `+a` in the last
 stiffness diagonal (PDF page 33), but the *static MATLAB listing* writes `-a`
 there (PDF page 38). These expressions are not identical. Literal use of the
-printed `-a` static entry yields non-convergent results: for 55 nodes the
+printed `-a` static entry yields strongly mesh-dependent results: for 55 nodes the
 midspan deflection is about **−2.862 mm**, worsening to **−19.072 mm** at 101
 nodes. The consistent `+a` matrix converges to about **+9.562 mm**, and agrees
 with an entirely separate physical [deflection, rotation] FEM solver. The
-Python implementation uses `+a`. This is a **documented correction/interpretation**,
-not a literal copy of the source static line.
+Python implementation adopts `+a`, consistent with the dynamic listing and the independent static comparison.
 
 See `examples/audit_historical_static.py` and the generated
 `results/data/static_matrix_sign_audit.csv`. The archived MATLAB listing also
@@ -28,8 +27,8 @@ The independently assembled numerical reference in `src/timoshenko_mixed/referen
 - Nodal DOFs `[w_i, phi_i, w_j, phi_j]`, rather than the original mixed
   `[w_i, M_i, w_j, M_j]`.
 - Consistent transverse and rotary mass (`rho*A` and `rho*I`).
-- Standard bending energy `EI phi'^2` and shear energy
-  `k_s*G*A*(w'−phi)^2`, with one-point shear integration to avoid locking.
+- Bending energy density per unit length `EI phi'^2/2` and shear energy density per unit length
+  `k_s*G*A*(w'−phi)^2/2`, with one-point shear integration to avoid locking.
 - An independently assembled spatial load vector and standard Newmark
   average-acceleration temporal integration.
 - Physical fixed–pinned conditions `w(0)=phi(0)=w(L)=0`, and simply-supported
@@ -62,8 +61,7 @@ including rotary inertia, with wavenumber `k = pi/L` and bending branch:
 The analytical first bending frequency is **24.7213897 Hz**. The 41-node
 original mixed generalized eigenproblem gives **24.7340902 Hz**, about
 **0.0514% above** the continuum result. The separate physical [w,phi] FE model
-gives **24.7404431 Hz** with 41 nodes, about **0.0771% above**. These
-comparisons are more meaningful than a rough Euler–Bernoulli frequency check.
+gives **24.7404431 Hz** with 41 nodes, about **0.0771% above**. The Timoshenko dispersion relation incorporates transverse shear deformation and rotary inertia, unlike the Euler–Bernoulli approximation.
 
 ### Independent dynamic response comparison
 
@@ -102,7 +100,7 @@ The archival source does not identify the intended through-thickness evaluation 
 - `tau_effective_timoshenko = V/(k_s*A)` corresponding to the 2017
   `G*epsilon_13` effective shear measure; **not** a unique section stress.
 
-Signs: the mixed method's bending-moment DOF has the opposite sign to
+For the static comparison, the mixed method's bending-moment DOF has the opposite sign to
 `EI*d(phi)/dx` in the independent physical reference (at element midpoints).
 Their magnitudes agree closely; the shear forces recovered from the nodal
 moment gradient agree with the independent reference's `kGA*(w'−phi)`.
@@ -111,15 +109,15 @@ faces to Abaqus outputs.
 
 For the baseline fixed–pinned static case, at 101 nodes:
 
-| Computed quantity | Maximum absolute value |
+| Computed quantity | Maximum absolute sampled value |
 | --- | ---: |
 | Outer-fiber bending normal stress | 259.585 MPa |
 | 2017 source normal stress at quarter-thickness | 129.792 MPa |
 | Average section shear stress | 4.864 MPa |
 
 A representative 21-node, `dt=.001 s`, first-0.2-s constant-load Newmark
-solution reaches about **467.993 MPa** peak *linear-elastic* outer-fiber bending
-stress. These calculations presume linear elastic material behavior; the
+solution reaches about **467.993 MPa** sampled peak *linear-elastic* outer-fiber bending
+stress. Spatial extrema are evaluated at element midpoints; transient extrema also depend on the sampled time grid. The moment-gradient shear measure in a transient solution is not independently verified as the physical dynamic shear force including rotary-inertia contributions. These calculations presume linear elastic material behavior; the
 report does not establish a material grade or yield stress. These results characterize the theoretical linear-elastic stress distribution. A strength or safety assessment would require a specified material grade and a constitutive model appropriate to the predicted stress range.
 
 ## Reproduction commands
