@@ -1,0 +1,74 @@
+name: Publish verified Timoshenko v0.4.1
+on:
+  push:
+    branches: [maintenance/publish-v041]
+    paths:
+      - .github/workflows/publish-verified-v041.yml
+permissions:
+  contents: write
+  actions: read
+  pull-requests: read
+concurrency:
+  group: publish-verified-v041
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'MehdiSoroush/timoshenko-mixed-fem' && github.ref == 'refs/heads/maintenance/publish-v041'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: MehdiSoroush/timoshenko-mixed-fem
+      TARGET: 1aa49d1dea7e643b7e9b9e040b1de725258ca763
+      TREE: 87008063943f3840b90558fa0f492befffd86982
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1aa49d1dea7e643b7e9b9e040b1de725258ca763
+          persist-credentials: false
+      - name: Verify pinned release tree and qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          test "$(git rev-parse HEAD:docs/Technical_Report.pdf)" = "d97d4c3f1f4832ebd7d869cb29acae3e906bd1e9"
+          gh api "repos/$REPO/commits/$GITHUB_SHA" | jq -e --arg target "$TARGET" '
+            (.parents | length) == 1 and .parents[0].sha == $target and
+            (.files | length) == 1 and .files[0].filename == ".github/workflows/publish-verified-v041.yml" and .files[0].status == "added"'
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" = "$TARGET"
+          gh api "repos/$REPO/pulls/6" | jq -e --arg target "$TARGET" '.merged == true and .merge_commit_sha == $target and .head.sha == "554cc301823dad844c9613499561729deab0345b"'
+          gh api "repos/$REPO/actions/runs/47797201718" | jq -e --arg target "$TARGET" '.head_sha == $target and .event == "push" and .status == "completed" and .conclusion == "success"'
+          gh api "repos/$REPO/actions/runs/47797201718/jobs" | jq -e '.total_count == 4 and all(.jobs[]; .status == "completed" and .conclusion == "success")'
+          gh api "repos/$REPO/actions/runs/47795255437" | jq -e '.head_sha == "554cc301823dad844c9613499561729deab0345b" and .status == "completed" and .conclusion == "success"'
+          gh api "repos/$REPO/git/matching-refs/tags/v0.4.1" | jq -e 'all(.[]; .ref != "refs/tags/v0.4.1")'
+          gh api --paginate "repos/$REPO/releases?per_page=100" | jq -se 'add | all(.[]; .tag_name != "v0.4.1")'
+      - name: Prepare release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+          assert tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"] == "0.4.1"
+          assert "version: 0.4.1" in Path("CITATION.cff").read_text()
+          target, repo = os.environ["TARGET"], os.environ["REPO"]
+          notes = Path("docs/RELEASE_NOTES_0.4.1.md").read_text()
+          notes = notes.replace("(INTEGRATED_VERIFICATION.md)", f"(https://github.com/{repo}/blob/{target}/docs/INTEGRATED_VERIFICATION.md)")
+          notes += "\n## Final release qualification\n\n"
+          notes += "The final integration passed 120 regression tests and qualified all 21 tracked output files in the [final regeneration workflow](https://github.com/MehdiSoroush/timoshenko-mixed-fem/actions/runs/47795255437): seven byte-identical files, eleven numeric comparisons within criteria, and three negligible raster quantization differences. All four [post-merge platform verification jobs](https://github.com/MehdiSoroush/timoshenko-mixed-fem/actions/runs/47797201718) passed on the exact release commit.\n\n"
+          notes += f"[Technical research report (PDF)](https://github.com/{repo}/blob/{target}/docs/Technical_Report.pdf)\n"
+          (Path(os.environ["RUNNER_TEMP"])/"release-v041.md").write_text(notes,encoding="utf-8")
+          PY
+      - name: Publish exact qualified commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" = "$TARGET"
+          gh api --method POST "repos/$REPO/git/refs" -f ref=refs/tags/v0.4.1 -f sha="$TARGET" --jq .ref
+          test "$(gh api "repos/$REPO/git/ref/tags/v0.4.1" --jq .object.sha)" = "$TARGET"
+          gh release create v0.4.1 --repo "$REPO" --verify-tag --title "Timoshenko Mixed FEM v0.4.1 — Numerical robustness and reproducibility" --notes-file "$RUNNER_TEMP/release-v041.md" --latest
+          gh api "repos/$REPO/releases/tags/v0.4.1" | jq -e '.tag_name == "v0.4.1" and .draft == false and .prerelease == false'
+          test "$(gh api "repos/$REPO/git/ref/tags/v0.4.1" --jq .object.sha)" = "$TARGET"
+          echo "Published v0.4.1 at $TARGET"
