@@ -1,0 +1,97 @@
+name: Build synchronized technical report
+on:
+  push:
+    branches: [maintenance/build-report-v041-layout]
+    paths:
+      - .github/workflows/build-reviewed-report.yml
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: build-reviewed-report-v041
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'MehdiSoroush/timoshenko-mixed-fem' && github.ref == 'refs/heads/maintenance/build-report-v041-layout'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: MehdiSoroush/timoshenko-mixed-fem
+      TARGET: 66b0fc6a1234d1ef2d13eb71be7ee993ee10131a
+      TREE: 522fbb5b65826c4ebc7cef9d3fb1211318c7225b
+      SOURCE_DATE_EPOCH: '1796601600'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify pinned report sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$TARGET" HEAD
+          test "$(git rev-parse "$TARGET^{tree}")" = "$TREE"
+          test "$(git diff --name-only "$TARGET" HEAD)" = ".github/workflows/build-reviewed-report.yml"
+          gh api "repos/$REPO/pulls/6" | jq -e --arg target "$TARGET" '.head.sha == $target and .state == "open"'
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" = "bbeef0b835c843439e96cf793bc2e2273b5a74c4"
+      - name: Install report build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pandoc texlive-xetex texlive-latex-extra texlive-fonts-recommended fonts-texgyre fonts-texgyre-math fonts-lmodern lmodern poppler-utils
+          python -m pip install PyMuPDF
+      - name: Build and verify PDF
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p report-qualification
+          echo "$TARGET" > report-qualification/source-commit.txt
+          echo "$TREE" > report-qualification/source-tree.txt
+          sha256sum docs/TECHNICAL_REPORT.md docs/report_header.tex docs/report_layout.lua examples/build_technical_report.py docs/assets/beam_configuration.png results/figures/*.png > report-qualification/input-sha256.txt
+          pandoc --version > report-qualification/pandoc.txt
+          xelatex --version > report-qualification/xelatex.txt
+          python examples/build_technical_report.py 2>&1 | tee report-qualification/build.log
+          test -s docs/Technical_Report.pdf
+          pdfinfo docs/Technical_Report.pdf > report-qualification/pdfinfo.txt
+          pdftotext -layout docs/Technical_Report.pdf report-qualification/report-text.txt
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          import fitz
+          p = Path("report-qualification/report-text.txt")
+          text = " ".join(re.sub(r"[-\u00ad]\s*\n\s*", "", p.read_text()).split())
+          assert "120 passing regression cases" in text
+          assert "24.721390 Hz" in text and "24.734090 Hz" in text
+          doc = fitz.open("docs/Technical_Report.pdf")
+          images = 0
+          for i, page in enumerate(doc, 1):
+              for item in page.get_image_info():
+                  rect = fitz.Rect(item["bbox"])
+                  assert rect.x0 >= 40 and rect.x1 <= page.rect.width-40, (i, rect)
+                  assert rect.y0 >= 40 and rect.y1 <= page.rect.height-55, (i, rect)
+                  images += 1
+          assert images == 11, images
+          print(f"PDF preflight: {len(doc)} pages, {images} complete images, benchmark text verified")
+          PY
+          sha256sum docs/Technical_Report.pdf > report-qualification/pdf-sha256.txt
+          cat report-qualification/pdfinfo.txt
+      - name: Archive report and qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synchronized-report-v041
+          path: |
+            docs/Technical_Report.pdf
+            docs/TECHNICAL_REPORT.md
+            report-qualification/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Stage PDF on isolated branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -- docs/Technical_Report.pdf
+          test "$(git diff --cached --name-only)" = "docs/Technical_Report.pdf"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Build synchronized v0.4.1 technical report from qualified results"
+          git push origin HEAD:refs/heads/maintenance/build-report-v041-layout
