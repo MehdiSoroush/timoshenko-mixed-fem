@@ -7,6 +7,7 @@ on:
       - 'tests/**'
       - 'results/**'
       - 'pyproject.toml'
+      - 'requirements-reproducibility.txt'
       - '.github/workflows/reproduce-results.yml'
   workflow_dispatch:
 permissions:
@@ -29,10 +30,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.12.16'
       - name: Install dependencies and record environment
         run: |
-          python -m pip install -e ".[dev]"
+          python -m pip install -c requirements-reproducibility.txt -e ".[dev]"
           mkdir -p reproducibility
           git rev-parse HEAD > reproducibility/commit.txt
           git rev-parse HEAD^{tree} > reproducibility/tree.txt
@@ -67,6 +68,16 @@ jobs:
           set -euo pipefail
           python examples/compare_generated_results.py --reference "$RUNNER_TEMP/beam-reference" --candidate "$RUNNER_TEMP/beam-baseline/results" --report reproducibility/published-vs-control.json
           python examples/compare_generated_results.py --reference "$RUNNER_TEMP/beam-baseline/results" --candidate results --allow-extensions --report reproducibility/control-vs-integrated.json
+          python examples/compare_generated_results.py --reference "$RUNNER_TEMP/beam-tracked/results" --candidate results --report reproducibility/tracked-vs-regenerated.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r = json.loads(Path('reproducibility/tracked-vs-regenerated.json').read_text())
+          assert r['reference_files'] == r['candidate_files'] == r['expected_files'] == 21
+          assert not r['missing'] and not r['unexpected']
+          assert set(r['counts']) <= {'byte_identical','pixel_identical','within_criteria'}, r['counts']
+          print('Complete tracked inventory reproduced without unresolved comparison flags.')
+          PY
       - name: Upload tracked and regenerated numerical evidence
         if: always()
         uses: actions/upload-artifact@v4

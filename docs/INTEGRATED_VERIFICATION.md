@@ -1,0 +1,49 @@
+# Integrated numerical verification and reproducibility
+
+## Qualification scope
+
+The original source baseline is commit `bbeef0b835c843439e96cf793bc2e2273b5a74c4`. Pull requests #3 (input validation), #4 (modal benchmarks and example reproducibility) and #5 (scientific documentation) were integrated by exact Git file blobs into `e9832ca80ee6c9e206d2f10ceefff8ee5ad2e021`. The 22 changed paths were disjoint. The integrated comparison candidate was `3371cbb627adfed89915267885758caa89d5f353`, tree `1c435888da7e5cd97a7ea36b67d20403d5935eaa`.
+
+The [branch numerical CI](https://github.com/MehdiSoroush/timoshenko-mixed-fem/actions/runs/47790928720), [pull-request numerical CI](https://github.com/MehdiSoroush/timoshenko-mixed-fem/actions/runs/47790940997) and [full regeneration workflow](https://github.com/MehdiSoroush/timoshenko-mixed-fem/actions/runs/47790941228) completed successfully. The regeneration job executed 117 tests and all seven examples on both the original and integrated implementations. The checked-out PR merge commit was `bd5667074d4dd349d4d2bc70a363ac30d0e21435`, with the same tree as the integrated candidate.
+
+## Comparison methodology
+
+The original tracked outputs, original solver regenerated in the CI environment, and integrated solver regenerated in the same environment form three distinct inventories. Each contains 11 CSV datasets and 10 PNG figures. Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1 and Matplotlib 3.11.2 were used with single-thread numerical-library settings; the full dependency constraints are recorded in `requirements-reproducibility.txt`.
+
+Common numeric fields were compared using the symmetric criterion `abs(a-b) <= 1e-12 + 1e-8*max(abs(a),abs(b))`. The static residual norm and dynamic equation residuals were assessed separately against the existing regression bounds of 1e-6 and 1e-5, respectively. Raw residual magnitudes from differently scaled equations are not comparable measures of physical accuracy. PNG files were compared by hash, dimensions and RGBA pixels, followed by visual inspection of nonidentical figures.
+
+| Classification | Published vs regenerated baseline | Regenerated baseline vs integrated |
+| --- | ---: | ---: |
+| Byte-identical | 0 | 11 |
+| Numerical fields within criteria | 11 | 0 |
+| Qualified CSV extensions | 0 | 4 |
+| PNGs requiring visual review | 10 | 6 |
+| Numerical review flags | 0 | 0 |
+| Missing or unexpected files | 0 | 0 |
+
+All existing numeric fields passed the comparison criteria. The four schema extensions comprise the Timoshenko continuum and mixed frequency comparisons (including the 41-node case), time-integration residual definitions and the dynamic moment-gradient shear recovery qualification.
+
+## Frequency benchmark
+
+| Method | First bending frequency, Hz (41-node mesh for FE models) |
+| --- | ---: |
+| Timoshenko continuum | 24.7213897161 |
+| Mixed FEM | 24.7340902354 |
+| Displacement–rotation FEM | 24.7404430681 |
+
+## Graphical qualification
+
+The published and regenerated original figures exhibit environment-dependent rendering differences, including one-pixel width differences in the static mesh-convergence and stress plots. Side-by-side inspection of all ten figure triplets showed consistent plotted trends. Relative to the regenerated baseline, four PNGs are byte-identical and six have intentional changes:
+
+- First-frequency convergence: extended mesh sequence and analytical Timoshenko reference.
+- Independent frequency comparison: additional mixed-FEM series and 41-node mesh.
+- Modal time integration: consistent positive initial displacement sign; unchanged modal frequency and damping interpretation.
+- Independent FEM comparison: more precise static-midspan convergence title.
+- Static matrix-sign audit: revised historical-variant legend.
+- Time-integrator comparison: revised Newmark legend.
+
+The complete 21-file integrated inventory was archived in artifact 16047115876 of the regeneration workflow. The comparison manifests have SHA-256 hashes `570a1543a4aaa1ba7f3654ef0677d60206cdeb35d330878fa7f5d89e7ca199f1` (published/control) and `de7cb640d97e7816f83ea38da69b53e16791ed4cd114c80b80d6a3b98bd0d9b1` (control/integrated). The [guarded staging workflow](https://github.com/MehdiSoroush/timoshenko-mixed-fem/actions/runs/47791586214) verified every output and baseline hash and committed only the 21 reviewed result files to an isolated branch at `a5bec4630c974a132f9ed4ee8f805ac182089916`. The resulting Git blob hashes were independently compared with those computed directly from the downloaded archive before incorporation.
+
+## Scientific limitations
+
+Verification covers the documented linear-elastic static benchmarks, selected first-mode frequency comparisons and short-time transient cases. Independent external Abaqus verification, full historical MATLAB reproduction, broadband dynamic convergence and dynamic physical shear recovery including rotary inertia remain outside the established verification scope. The historical static-deflection figure discrepancy remains unresolved.
