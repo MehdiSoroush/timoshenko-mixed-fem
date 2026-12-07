@@ -1,0 +1,101 @@
+name: Stage reviewed beam results
+on:
+  push:
+    branches: [maintenance/stage-integrated-results]
+    paths:
+      - .github/workflows/stage-reviewed-results.yml
+permissions:
+  contents: write
+  actions: read
+  pull-requests: read
+concurrency:
+  group: stage-integrated-beam-results
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'MehdiSoroush/timoshenko-mixed-fem' && github.ref == 'refs/heads/maintenance/stage-integrated-results'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: MehdiSoroush/timoshenko-mixed-fem
+      TARGET: 3371cbb627adfed89915267885758caa89d5f353
+      BASE: bbeef0b835c843439e96cf793bc2e2273b5a74c4
+      EXPECTED_TREE: 1c435888da7e5cd97a7ea36b67d20403d5935eaa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify pinned qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$TARGET"
+          test "$(git rev-parse HEAD^\^{tree})" = "$EXPECTED_TREE"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/stage-reviewed-results.yml"
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" = "$BASE"
+          gh api "repos/$REPO/pulls/6" | jq -e --arg target "$TARGET" '.head.sha == $target and .state == "open"'
+          gh api "repos/$REPO/actions/runs/47790941228" | jq -e --arg target "$TARGET" '.head_sha == $target and .status == "completed" and .conclusion == "success"'
+      - uses: actions/download-artifact@v4
+        with:
+          name: beam-reproducibility-47790941228
+          run-id: 47790941228
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reviewed-beam
+      - name: Verify every output and transfer reviewed artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, json, os, shutil
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])/"reviewed-beam"
+          candidate = root/"timoshenko-mixed-fem/timoshenko-mixed-fem"
+          record = candidate/"reproducibility"
+          def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+          assert (record/"commit.txt").read_text().strip() == "bd5667074d4dd349d4d2bc70a363ac30d0e21435"
+          assert (record/"tree.txt").read_text().strip() == os.environ["EXPECTED_TREE"]
+          assert sha(record/"control-vs-integrated.json") == "de7cb640d97e7816f83ea38da69b53e16791ed4cd114c80b80d6a3b98bd0d9b1"
+          assert sha(record/"published-vs-control.json") == "570a1543a4aaa1ba7f3654ef0677d60206cdeb35d330878fa7f5d89e7ca199f1"
+          a = json.loads((record/"published-vs-control.json").read_text())
+          b = json.loads((record/"control-vs-integrated.json").read_text())
+          assert a["counts"] == {"within_criteria":11,"visual_review_required":10}
+          assert b["counts"] == {"byte_identical":11,"qualified_extension":4,"visual_review_required":6}
+          assert not any(r["missing"] or r["unexpected"] for r in (a,b))
+          assert len(a["files"]) == len(b["files"]) == 21
+          expected = {e["path"] for e in b["files"]}
+          assert expected == {e["path"] for e in a["files"]}
+          source = candidate/"results"
+          assert expected == {p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file()}
+          assert expected == {p.relative_to(Path("results")).as_posix() for p in Path("results").rglob("*") if p.is_file()}
+          for e in a["files"]:
+              name = e["path"]
+              assert sha(Path("results")/name) == e["reference_sha256"]
+              assert sha(root/"_temp/beam-reference"/name) == e["reference_sha256"]
+              assert sha(root/"_temp/beam-baseline/results"/name) == e["candidate_sha256"]
+          for e in b["files"]:
+              name = e["path"]
+              rel = Path(name)
+              assert not rel.is_absolute() and ".." not in rel.parts and rel.parts[0] in ("data","figures") and rel.suffix in (".csv",".png")
+              assert sha(root/"_temp/beam-baseline/results"/name) == e["reference_sha256"]
+              assert sha(source/name) == e["candidate_sha256"]
+              shutil.copyfile(source/name, Path("results")/name)
+              assert sha(Path("results")/name) == e["candidate_sha256"]
+          print("Verified and copied all 21 reviewed result files")
+          PY
+      - name: Commit only reviewed outputs on staging branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -- results/
+          python - <<'PY'
+          import subprocess
+          from pathlib import Path
+          paths = subprocess.check_output(["git","diff","--cached","--name-only"],text=True).splitlines()
+          assert len(paths) == 21, paths
+          assert all(p.startswith(("results/data/","results/figures/")) and Path(p).suffix in (".csv",".png") for p in paths)
+          print("Staged exactly 21 reviewed result files")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Stage hash-verified numerical and graphical results"
+          git push origin HEAD:refs/heads/maintenance/stage-integrated-results
