@@ -50,7 +50,7 @@ The [first strict repeat run](https://github.com/MehdiSoroush/timoshenko-mixed-f
 
 The general numeric criterion remains unchanged. The two mixed eigenfrequency columns use a relative tolerance of 1e-7, one order of magnitude stricter than the existing 41-node frequency regression tolerance of 1e-6. This is less than 2.5e-6 Hz at the benchmark frequency and well below the reported four-decimal frequency resolution. The three frequency-error fields and the static relative-difference field are checked algebraically against their own operands in each inventory (absolute formula tolerance 1e-10, accommodating CSV rounding); the operands retain their independent comparison criteria. This avoids assigning an additional relative tolerance to a subtraction-derived near-zero quantity. Raster quantization is classified separately only when dimensions match, at most 0.1% of pixels differ, and no channel changes by more than two levels. Larger changes remain review flags. These limits characterize reproducibility, not continuum accuracy or experimental validation. Regression tests exercise both acceptance and rejection of the scoped criteria.
 
-No solver formulas or reviewed result files were changed in response to the strict repeat failure.
+No solver formulas or reviewed result files were changed in response to the strict repeat failure. The [subsequent complete regeneration](https://github.com/MehdiSoroush/timoshenko-mixed-fem/actions/runs/47792938732) passed 120 tests and reproduced all 21 tracked files byte-for-byte, with no numerical, structural or graphical review flags.
 
 ## Scientific limitations
 

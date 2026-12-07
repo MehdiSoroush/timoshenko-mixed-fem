@@ -7,7 +7,9 @@ This repository presents a reproducible mixed finite element implementation for 
 
 The implementation combines a displacement–moment mixed formulation with a separately assembled displacement–rotation finite element model, analytical benchmarks, and reproducible static and dynamic calculations.
 
-The [technical research report](docs/TECHNICAL_REPORT.md) and its [November 2026 PDF edition](docs/Technical_Report.pdf) present the mechanics, numerical method, validation data, figures, interpretation, and limitations. Additional documentation covers the [mathematical formulation](docs/MATHEMATICAL_FORMULATION.md), [historical model correspondence](docs/SOURCE_AUDIT.md), [dynamic formulation](docs/DYNAMIC_AUDIT.md), and [independent numerical verification](docs/INDEPENDENT_VERIFICATION.md).
+The [technical research report](docs/TECHNICAL_REPORT.md) and its [PDF edition](docs/Technical_Report.pdf) present the mechanics, numerical method, validation data, figures, interpretation, and limitations. Additional documentation covers the [mathematical formulation](docs/MATHEMATICAL_FORMULATION.md), [historical model correspondence](docs/SOURCE_AUDIT.md), [dynamic formulation](docs/DYNAMIC_AUDIT.md), and [independent numerical verification](docs/INDEPENDENT_VERIFICATION.md).
+
+Version 0.4.1 strengthens input validation, modal normalization, numerical result reproducibility and scientific documentation. See the [integrated verification record](docs/INTEGRATED_VERIFICATION.md) and [release notes](docs/RELEASE_NOTES_0.4.1.md).
 
 ## Implemented numerical methods
 
@@ -53,6 +55,8 @@ python examples/audit_historical_static.py
 ```
 
 On Linux/macOS, the corresponding environment commands are `python3 -m venv .venv` and `source .venv/bin/activate`. Python 3.11 or newer is required; the project-local virtual environment isolates its dependencies.
+
+To reproduce the qualified output inventory, use Python 3.12.16 and install with `python -m pip install -c requirements-reproducibility.txt -e ".[dev]"`. The report PDF can be rebuilt using `python examples/build_technical_report.py` with Pandoc and XeLaTeX installed.
 
 ## Numerical verification
 
