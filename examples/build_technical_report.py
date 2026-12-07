@@ -1,6 +1,7 @@
 """Build the technical report from the tracked Markdown and numerical figures.
 
-Requires Pandoc, XeLaTeX, TeX Gyre fonts and common LaTeX packages
+Requires Pandoc, XeLaTeX, TeX Gyre and Latin Modern fonts, lmodern.sty,
+and common LaTeX packages
 (titlesec, fancyhdr, caption, longtable, booktabs, unicode-math).
 Run from any working directory: python examples/build_technical_report.py
 """
