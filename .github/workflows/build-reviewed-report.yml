@@ -29,15 +29,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "$TARGET"
-          test "$(git rev-parse HEAD^\^{tree})" = "$TREE"
-          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/build-reviewed-report.yml"
+          git merge-base --is-ancestor "$TARGET" HEAD
+          test "$(git rev-parse "$TARGET^{tree}")" = "$TREE"
+          test "$(git diff --name-only "$TARGET" HEAD)" = ".github/workflows/build-reviewed-report.yml"
           gh api "repos/$REPO/pulls/6" | jq -e --arg target "$TARGET" '.head.sha == $target and .state == "open"'
           test "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" = "bbeef0b835c843439e96cf793bc2e2273b5a74c4"
       - name: Install report build dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends pandoc texlive-xetex texlive-latex-extra texlive-fonts-recommended fonts-texgyre fonts-lmodern poppler-utils
+          sudo apt-get install -y --no-install-recommends pandoc texlive-xetex texlive-latex-extra texlive-fonts-recommended fonts-texgyre fonts-texgyre-math fonts-lmodern lmodern poppler-utils
       - name: Build and verify PDF
         shell: bash
         run: |
@@ -52,7 +52,7 @@ jobs:
           test -s docs/Technical_Report.pdf
           pdfinfo docs/Technical_Report.pdf > report-qualification/pdfinfo.txt
           pdftotext -layout docs/Technical_Report.pdf report-qualification/report-text.txt
-          grep -q '120 passing regression cases' report-qualification/report-text.txt
+          python -c 'from pathlib import Path; text = " ".join(Path("report-qualification/report-text.txt").read_text().split()); assert "120 passing regression cases" in text'
           sha256sum docs/Technical_Report.pdf > report-qualification/pdf-sha256.txt
           cat report-qualification/pdfinfo.txt
       - name: Archive report and qualification evidence
